@@ -1,0 +1,23 @@
+--- a/dlls/windows.storage.applicationdata/applicationdata.c
++++ b/dlls/windows.storage.applicationdata/applicationdata.c
+@@ -291,13 +291,20 @@
+ 
+ DEFINE_IINSPECTABLE( application_data_statics, IApplicationDataStatics, struct application_data_statics, IActivationFactory_iface )
+ 
++LONG WINAPI GetCurrentPackageFullName( UINT32 *length, WCHAR *name );
++
+ static HRESULT WINAPI application_data_statics_get_Current( IApplicationDataStatics *iface, IApplicationData **value )
+ {
+     struct application_data *impl;
++    UINT32 length = 0;
+ 
+     TRACE( "iface %p, value %p\n", iface, value );
+ 
+     if (!value) return E_INVALIDARG;
++    /* As on Windows, only packaged apps have application data; programs
++     * check for this error (Microsoft.Data.Sqlite, for one). */
++    if (GetCurrentPackageFullName( &length, NULL ) == APPMODEL_ERROR_NO_PACKAGE)
++        return HRESULT_FROM_WIN32( APPMODEL_ERROR_NO_PACKAGE );
+     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+ 
+     impl->IApplicationData_iface.lpVtbl = &application_data_vtbl;

@@ -1,0 +1,314 @@
+// Full-screen views the compositor draws itself: the sign-in screen and
+// the lock screen. While one shows, no program sees the keyboard or mouse,
+// and nothing can draw over it.
+
+import { LineEdit, Button, Palette } from "std-widgets.slint";
+
+export struct Person {
+    name: string,
+    full-name: string,
+    initial: string,
+    // The Guest account (R13): signs in without a password.
+    no-password: bool,
+}
+
+// Carbon greys and the honeycomb (carbon.svg, as the desktop's) with a
+// neon-orange glow to sign in (the sign-in screen runs before
+// anyone's settings are known); the lock screen's glow is the person's accent.
+component Backdrop inherits Rectangle {
+    in property <color> glow: #ff6b1a;
+    background: #101012;
+    Image {
+        source: @image-url("carbon.svg");
+        width: parent.width;
+        height: parent.height;
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+    }
+    // SVGs, not Slint gradients (which drew seam lines here): the shading,
+    // then the light, tinted
+    Image {
+        source: @image-url("shade.svg");
+        width: parent.width;
+        height: parent.height;
+        image-fit: fill;
+    }
+    Image {
+        source: @image-url("glow-light.svg");
+        width: parent.width;
+        height: parent.height;
+        image-fit: fill;
+        colorize: root.glow;
+    }
+}
+
+component Avatar inherits Rectangle {
+    in property <string> initial;
+    in property <color> ring: #ff6b1a;
+    in property <length> size: 128px;
+    width: size;
+    height: size;
+    border-radius: size / 2;
+    background: #ffffff1a;
+    border-width: 2px;
+    border-color: root.ring;
+    Text {
+        text: root.initial;
+        color: white;
+        font-size: root.size * 0.42;
+        font-weight: 300;
+    }
+}
+
+component Glyph inherits Path {
+    in property <string> d;
+    commands: d;
+    stroke: white;
+    stroke-width: 1.5px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    width: 18px;
+    height: 18px;
+}
+
+component RoundButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    callback clicked();
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    background: t.pressed ? #ffffff18 : t.has-hover ? #ffffff28 : transparent;
+    Glyph { d: root.glyph; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+// Sign-in (the greeter) and unlock share this screen.
+export component SignInScreen inherits Window {
+    // "signin": choose an account and type its password.
+    // "lock": the signed-in user's password (or just a click for the live account).
+    in property <string> mode: "signin";
+    in property <[Person]> people;
+    in-out property <int> chosen;
+    in property <bool> needs-password: true;
+    in property <string> time;
+    in property <string> date;
+    in property <string> message;
+    in property <bool> busy;
+    // A remote desktop's: no restart or shut down for whoever can reach the
+    // port, and no password reset.
+    in property <bool> remote;
+    // The lock screen first shows only the time, like Windows.
+    in-out property <bool> curtain: mode == "lock";
+    in-out property <string> password;
+    // "Other user" (a domain account, R13: a person with no name in the
+    // list): the name typed.
+    in-out property <string> other-name;
+    // Forgot password (R15): the recovery key and a new password.
+    in-out property <bool> recovering;
+    in-out property <string> rec-key;
+    in-out property <string> rec-new;
+    in-out property <string> rec-new2;
+    callback recover();
+    callback submit();
+    callback power(string);
+    // An alarm or timer ringing (R16, the Clock app, through the shell):
+    // shown over the lock screen with Snooze and Dismiss.
+    in property <string> alarm;
+    in property <bool> alarm-snooze;
+    callback alarm-answer(string);
+
+    property <Person> person: root.people.length > 0 ? root.people[clamp(root.chosen, 0, root.people.length - 1)] : { name: "", full-name: "", initial: "", no-password: false };
+    property <bool> ask-password: root.needs-password && !person.no-password;
+    default-font-family: "Selawik";
+    default-font-size: 15px;
+    background: black;
+
+    Backdrop { glow: root.mode == "lock" ? Palette.accent-background : #ff6b1a; }
+
+    // The time and date (the whole screen while the curtain is down).
+    if root.curtain: Rectangle {
+        VerticalLayout {
+            alignment: end;
+            padding: 48px;
+            padding-bottom: 96px;
+            Text { text: root.time; color: white; font-size: 96px; font-weight: 300; horizontal-alignment: center; }
+            Text { text: root.date; color: white; font-size: 24px; horizontal-alignment: center; }
+        }
+        TouchArea { clicked => { root.curtain = false; root.take-keys(); } }
+    }
+
+    // Gives the view the keyboard: the password box, or the view itself
+    // while the curtain is down. The compositor calls it once the view is
+    // sized and showing (Slint's `init => focus()` didn't stick there).
+    public function take-keys() {
+        if (!root.curtain && root.mode == "signin" && person.name == "" && root.other-name == "") { nm.focus(); }
+        else if (!root.curtain && root.ask-password) { pw.focus(); } else { scope.focus(); }
+    }
+
+    forward-focus: scope;
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (root.curtain) {
+                root.curtain = false;
+                root.take-keys();
+                return accept;
+            }
+            if (e.text == Key.Return && !root.ask-password) {
+                root.submit();
+                return accept;
+            }
+            reject
+        }
+
+        // Forgot password: the account, its recovery key and a new password.
+        if root.recovering: VerticalLayout {
+            alignment: center;
+            spacing: 12px;
+            Text { text: "Reset a password with the recovery key"; color: white; font-size: 24px; horizontal-alignment: center; }
+            Text { text: "The 48-digit key shown when Transom was installed (or made since in Settings). The account's saved passwords (in the browser) can't be read afterwards."; color: #ffffffc0; horizontal-alignment: center; wrap: word-wrap; width: 460px; x: (parent.width - 460px) / 2; }
+            HorizontalLayout { alignment: center; LineEdit { width: 340px; placeholder-text: "Account name"; text <=> root.other-name; enabled: !root.busy; } }
+            HorizontalLayout { alignment: center; LineEdit { width: 340px; placeholder-text: "Recovery key"; text <=> root.rec-key; enabled: !root.busy; } }
+            HorizontalLayout { alignment: center; LineEdit { width: 340px; input-type: InputType.password; placeholder-text: "New password"; text <=> root.rec-new; enabled: !root.busy; } }
+            HorizontalLayout { alignment: center; LineEdit { width: 340px; input-type: InputType.password; placeholder-text: "New password again"; text <=> root.rec-new2; enabled: !root.busy; accepted => { root.recover() } } }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+                Button { text: "Reset password"; primary: true; enabled: !root.busy && root.rec-key != "" && root.rec-new != "" && root.rec-new == root.rec-new2; clicked => { root.recover() } }
+                Button { text: "Cancel"; enabled: !root.busy; clicked => { root.recovering = false; root.rec-key = ""; root.rec-new = ""; root.rec-new2 = ""; } }
+            }
+            Text { text: root.busy ? "Checking..." : root.rec-new != root.rec-new2 && root.rec-new2 != "" ? "The two new passwords aren't the same." : root.message; color: white; horizontal-alignment: center; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            visible: !root.curtain && !root.recovering;
+            alignment: center;
+            spacing: 16px;
+            if !root.remote || root.mode == "lock": HorizontalLayout {
+                alignment: center;
+                Avatar { initial: person.initial; ring: root.mode == "lock" ? Palette.accent-background : #ff6b1a; }
+            }
+            Text {
+                text: person.full-name != "" ? person.full-name : person.name;
+                color: white;
+                font-size: 28px;
+                horizontal-alignment: center;
+            }
+            if root.mode == "lock": Text { text: "Locked"; color: #ffffffc0; horizontal-alignment: center; }
+            HorizontalLayout {
+                alignment: center;
+                nm := LineEdit {
+                    visible: root.mode == "signin" && person.name == "";
+                    width: self.visible ? 280px : 0;
+                    // (Its preferred height is less than the password box's.)
+                    height: self.visible ? 32px : 0;
+                    placeholder-text: "User name";
+                    text <=> root.other-name;
+                    enabled: !root.busy;
+                    accepted => { pw.focus(); }
+                }
+                // Above the password box, not between it and its button.
+                if nm.visible: Rectangle { width: 43px; }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                pw := LineEdit {
+                    visible: root.ask-password;
+                    width: root.ask-password ? 280px : 0;
+                    input-type: InputType.password;
+                    placeholder-text: "Password";
+                    text <=> root.password;
+                    enabled: !root.busy;
+                    accepted => { root.submit() }
+                }
+                Button {
+                    text: root.ask-password ? "→" : (root.mode == "lock" ? "Unlock" : "Sign in");
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => { root.submit() }
+                }
+            }
+            Text {
+                text: root.busy ? "Checking..." : root.message;
+                color: white;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.mode == "signin" && !root.remote: HorizontalLayout {
+                alignment: center;
+                Text {
+                    text: "Forgot password?";
+                    color: forgot.has-hover ? white : #ffffffb0;
+                    font-size: 13px;
+                    accessible-role: button;
+                    accessible-label: "Forgot password";
+                    accessible-action-default => { root.recovering = true; }
+                    forgot := TouchArea {
+                        clicked => {
+                            if (root.other-name == "") { root.other-name = person.name; }
+                            root.recovering = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Other accounts, bottom left (sign-in only).
+    if !root.curtain && root.mode == "signin" && root.people.length > 1: VerticalLayout {
+        x: 24px;
+        y: parent.height - self.preferred-height - 24px;
+        width: 260px;
+        spacing: 4px;
+        for p[i] in root.people: Rectangle {
+            height: 52px;
+            border-radius: 6px;
+            background: i == root.chosen ? #ffffff30 : t.has-hover ? #ffffff18 : transparent;
+            HorizontalLayout {
+                padding-left: 10px;
+                spacing: 10px;
+                Avatar { size: 36px; y: (parent.height - self.height) / 2; initial: p.initial; }
+                Text { text: p.full-name != "" ? p.full-name : p.name; color: white; vertical-alignment: center; }
+            }
+            t := TouchArea {
+                clicked => {
+                    root.chosen = i;
+                    root.password = "";
+                    root.take-keys();
+                }
+            }
+        }
+    }
+
+    // Restart and shut down, bottom right (sign-in only, as on Windows).
+    if root.mode == "signin" && !root.remote: HorizontalLayout {
+        x: parent.width - self.preferred-width - 24px;
+        y: parent.height - 64px;
+        spacing: 8px;
+        RoundButton { glyph: "M 19 12 A 7 7 0 1 1 16.6 6.7 M 17.5 3 L 17.5 7 L 13.5 7"; clicked => { root.power("restart") } }
+        RoundButton { glyph: "M 12 3 L 12 11 M 7.2 6.2 A 7.5 7.5 0 1 0 16.8 6.2"; clicked => { root.power("shut-down") } }
+    }
+
+    // A ringing alarm, over everything (curtain or not).
+    if root.alarm != "": Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 48px;
+        width: min(parent.width - 48px, 520px);
+        height: 132px;
+        border-radius: 12px;
+        background: #202024f0;
+        border-width: 1px;
+        border-color: Palette.accent-background;
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            Text { text: "⏰ " + root.alarm; color: white; font-size: 22px; horizontal-alignment: center; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 16px;
+                if root.alarm-snooze: Button { text: "Snooze"; clicked => { root.alarm-answer("snooze") } }
+                Button { text: "Dismiss"; primary: true; clicked => { root.alarm-answer("dismiss") } }
+            }
+        }
+    }
+}

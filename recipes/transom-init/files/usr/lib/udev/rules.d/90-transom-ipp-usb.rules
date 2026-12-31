@@ -1,0 +1,15 @@
+# Printers and scanners that need no driver over USB (IPP over USB): the
+# usb-printers service runs while one is plugged in. /dev/ipp-usb holds a
+# link to each (the service's 'needs'). The interfaces are ipp-usb's own:
+# the standard's (printer class, protocol 4), and HP's earlier one.
+ACTION=="remove", GOTO="transom_ipp_usb_end"
+SUBSYSTEM!="usb", GOTO="transom_ipp_usb_end"
+ENV{DEVTYPE}!="usb_device", GOTO="transom_ipp_usb_end"
+
+ENV{ID_USB_INTERFACES}=="*:070104:*", ENV{TRANSOM_IPP_USB}="1"
+ATTR{idVendor}=="03f0", ENV{ID_USB_INTERFACES}=="*:ff0901:*", ENV{TRANSOM_IPP_USB}="1"
+
+ENV{TRANSOM_IPP_USB}=="1", SYMLINK+="ipp-usb/%k"
+ENV{TRANSOM_IPP_USB}=="1", ACTION=="add", RUN+="/usr/bin/transom service devices-changed"
+
+LABEL="transom_ipp_usb_end"

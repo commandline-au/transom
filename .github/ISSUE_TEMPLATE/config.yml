@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/commandline-au/transom/security/advisories/new
+    about: Please report it privately here, never in a public issue, so it can be fixed first.
+  - name: A question or an idea
+    url: https://github.com/commandline-au/transom/discussions
+    about: Ask in Discussions (Q&A), or share an idea there.
+  - name: No GitHub account?
+    url: https://transom.commandline.com.au/report.html
+    about: The website's Report a problem form needs no account.

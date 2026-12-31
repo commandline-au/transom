@@ -1,0 +1,699 @@
+// Desktop widgets (R16, docs/desktop.md "Widgets"): on the wallpaper,
+// where the person puts them, as Windows 7's gadgets were. Each is a kind
+// (clock, weather, sonos, sysmon, note; later a Quill page) with its
+// settings; the shell (shell/widgets) fills WidgetData and the wallpaper
+// draws them. Every widget: a background whose transparency is set freely
+// (alpha), optionally borderless (no frame, shadow or rounded corner), and
+// text kept readable over any wallpaper by a soft shadow (a setting).
+
+import { Palette, Switch, Slider, ComboBox, LineEdit, Button, ScrollView } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs } from "common.slint";
+
+export struct ZoneTime {
+    city: string,
+    time: string,
+    // "Tomorrow", "+10 h" ...
+    note: string,
+}
+
+export struct DayCast {
+    day: string,
+    high: string,
+    low: string,
+    // A WxGlyphs name: sun, moon, cloud, partly-day, partly-night, rain, snow, sleet, thunder, fog.
+    icon: string,
+}
+
+export struct WidgetData {
+    id: string,
+    kind: string,
+    x: length,
+    y: length,
+    width: length,
+    height: length,
+    // Background opacity, 0 (none) to 1.
+    alpha: float,
+    borderless: bool,
+    shadow: bool,
+    // What screen readers say for it.
+    label: string,
+    // A line under everything (a source's credit, an error).
+    status: string,
+
+    // Clock. face: classic, minimal, station, dotted or digital.
+    face: string,
+    font: string,
+    font-weight: int,
+    show-seconds: bool,
+    show-date: bool,
+    // Analogue: path data on a 200 x 200 grid (face-strokes stroked,
+    // face-fills and hands filled; the second hand in its own colour).
+    face-strokes: string,
+    face-fills: string,
+    hands: string,
+    second-hand: string,
+    time-text: string,
+    ampm: string,
+    date-text: string,
+    zones: [ZoneTime],
+    next-alarm: string,
+
+    // Weather.
+    temp: string,
+    summary: string,
+    icon: string,
+    place: string,
+    days: [DayCast],
+
+    // Sonos.
+    room: string,
+    title: string,
+    artist: string,
+    cover: image,
+    has-cover: bool,
+    playing: bool,
+    volume: int,
+    found: bool,
+
+    // System monitor: 0..1, and the last minute as path data on a
+    // 100 x 30 grid.
+    cpu: float,
+    mem: float,
+    gpu: float,
+    has-gpu: bool,
+    cpu-text: string,
+    mem-text: string,
+    gpu-text: string,
+    net-text: string,
+    cpu-path: string,
+    mem-path: string,
+    gpu-path: string,
+    net-path: string,
+
+    // Sticky note.
+    text: string,
+    colour: color,
+}
+
+// Weather symbols on a 24 x 24 grid (stroked, as the other glyphs).
+export global WxGlyphs {
+    out property <string> sun: "M 12 7.5 A 4.5 4.5 0 1 1 12 16.5 A 4.5 4.5 0 1 1 12 7.5 Z M 12 2 L 12 4 M 12 20 L 12 22 M 2 12 L 4 12 M 20 12 L 22 12 M 4.9 4.9 L 6.3 6.3 M 17.7 17.7 L 19.1 19.1 M 4.9 19.1 L 6.3 17.7 M 17.7 6.3 L 19.1 4.9";
+    out property <string> moon: "M 15 3.5 A 8.5 8.5 0 1 0 20.5 15 A 6.5 6.5 0 1 1 15 3.5 Z";
+    out property <string> cloud: "M 7 18.5 L 17.5 18.5 A 4 4 0 0 0 17.5 10.5 A 5.5 5.5 0 0 0 7 9.5 A 4.5 4.5 0 0 0 7 18.5 Z";
+    out property <string> partly-day: "M 9 3 L 9 4.5 M 3 9 L 4.5 9 M 4.8 4.8 L 5.9 5.9 M 13.2 4.8 L 12.1 5.9 M 6.2 11 A 3.5 3.5 0 1 1 12.6 7.6 M 8 20 L 17.5 20 A 3.5 3.5 0 0 0 17.5 13 A 5 5 0 0 0 8 12.5 A 3.75 3.75 0 0 0 8 20 Z";
+    out property <string> partly-night: "M 9.5 3 A 5 5 0 1 0 13.5 9.5 A 3.8 3.8 0 1 1 9.5 3 Z M 8 20 L 17.5 20 A 3.5 3.5 0 0 0 17.5 13 A 5 5 0 0 0 8 12.5 A 3.75 3.75 0 0 0 8 20 Z";
+    out property <string> rain: "M 7 14.5 L 17.5 14.5 A 4 4 0 0 0 17.5 6.5 A 5.5 5.5 0 0 0 7 5.5 A 4.5 4.5 0 0 0 7 14.5 Z M 8 17 L 7 20 M 12 17 L 11 20 M 16 17 L 15 20";
+    out property <string> snow: "M 7 14.5 L 17.5 14.5 A 4 4 0 0 0 17.5 6.5 A 5.5 5.5 0 0 0 7 5.5 A 4.5 4.5 0 0 0 7 14.5 Z M 8 18 L 8 18.2 M 12 19 L 12 19.2 M 16 18 L 16 18.2 M 10 21 L 10 21.2 M 14 21 L 14 21.2";
+    out property <string> sleet: "M 7 14.5 L 17.5 14.5 A 4 4 0 0 0 17.5 6.5 A 5.5 5.5 0 0 0 7 5.5 A 4.5 4.5 0 0 0 7 14.5 Z M 8 17 L 7 20 M 12 18 L 12 18.2 M 16 17 L 15 20";
+    out property <string> thunder: "M 7 14.5 L 17.5 14.5 A 4 4 0 0 0 17.5 6.5 A 5.5 5.5 0 0 0 7 5.5 A 4.5 4.5 0 0 0 7 14.5 Z M 12.5 15 L 10 19 L 13 19 L 11 22.5";
+    out property <string> fog: "M 7 12.5 L 17.5 12.5 A 4 4 0 0 0 17.5 4.5 A 5.5 5.5 0 0 0 7 3.5 A 4.5 4.5 0 0 0 7 12.5 Z M 4 16 L 20 16 M 6 19 L 18 19 M 8 22 L 16 22";
+}
+
+// The widget's colours: its background (by the theme), the ink on it and
+// the shadow under text.
+global WColours {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    out property <color> card: dark ? #222226 : #fbfaf9;
+    out property <color> ink: dark ? #f2f2f2 : #1c1c1e;
+    out property <color> dim: dark ? #ffffffa8 : #0000009a;
+    out property <color> line: dark ? #ffffff1c : #0000001c;
+}
+
+// Text with an optional soft shadow (a darker copy 1 px down and right),
+// which keeps it readable over a light or busy wallpaper.
+component SText inherits Rectangle {
+    in property <string> text;
+    in property <color> colour: WColours.ink;
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    in property <string> font-family: Fonts.ui;
+    in property <bool> shadow;
+    in property <TextHorizontalAlignment> horizontal-alignment: left;
+    in property <TextOverflow> overflow: elide;
+    preferred-height: t.preferred-height;
+    preferred-width: t.preferred-width;
+    min-width: 0px;
+    if root.shadow: Text {
+        x: 1px;
+        y: 1px;
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: #000000a0;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-family: root.font-family;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: center;
+        overflow: root.overflow;
+        accessible-role: none;
+    }
+    t := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.colour;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-family: root.font-family;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: center;
+        overflow: root.overflow;
+    }
+}
+
+// A glyph with the same optional shadow.
+component SGlyph inherits Rectangle {
+    in property <string> d;
+    in property <bool> shadow;
+    in property <color> colour: WColours.ink;
+    in property <length> stroke: 1.5px;
+    if root.shadow: Path {
+        x: 1px;
+        y: 1px;
+        width: parent.width;
+        height: parent.height;
+        commands: root.d;
+        stroke: #000000a0;
+        stroke-width: root.stroke;
+        viewbox-width: 24;
+        viewbox-height: 24;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        commands: root.d;
+        stroke: root.colour;
+        stroke-width: root.stroke;
+        viewbox-width: 24;
+        viewbox-height: 24;
+    }
+}
+
+component WxIcon inherits SGlyph {
+    in property <string> name;
+    d: name == "sun" ? WxGlyphs.sun : name == "moon" ? WxGlyphs.moon : name == "partly-day" ? WxGlyphs.partly-day : name == "partly-night" ? WxGlyphs.partly-night
+        : name == "rain" ? WxGlyphs.rain : name == "snow" ? WxGlyphs.snow : name == "sleet" ? WxGlyphs.sleet : name == "thunder" ? WxGlyphs.thunder : name == "fog" ? WxGlyphs.fog : WxGlyphs.cloud;
+}
+
+// A small round button on a widget (play, next, ...).
+component WButton inherits Rectangle {
+    in property <string> d;
+    in property <string> label;
+    in property <bool> shadow;
+    callback clicked();
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: t.pressed ? WColours.line : t.has-hover ? #80808030 : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked() }
+    SGlyph { x: 6px; y: 6px; width: 20px; height: 20px; d: root.d; shadow: root.shadow; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+// ---- The kinds ---------------------------------------------------------
+
+component ClockBody inherits Rectangle {
+    in property <WidgetData> d;
+    property <bool> analogue: d.face != "digital";
+    property <color> red: #d8322a;
+    if analogue: Rectangle {
+        property <length> side: min(parent.width, parent.height - (d.show-date || d.zones.length > 0 || d.next-alarm != "" ? 36px + d.zones.length * 18px : 0px));
+        x: (parent.width - self.side) / 2;
+        y: 0px;
+        width: self.side;
+        height: self.side;
+        if d.shadow && d.face-strokes != "": Path {
+            x: 1px;
+            y: 1px;
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.face-strokes;
+            stroke: #00000080;
+            stroke-width: parent.width / 110;
+        }
+        if d.face-strokes != "": Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.face-strokes;
+            stroke: WColours.ink;
+            stroke-width: parent.width / 110;
+        }
+        if d.face-fills != "": Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.face-fills;
+            fill: WColours.ink;
+        }
+        if d.face == "classic": Rectangle {
+            for n in 12: Text {
+                property <angle> a: (n + 1) * 30deg;
+                x: parent.width / 2 + parent.width * 0.355 * sin(self.a) - self.width / 2;
+                y: parent.height / 2 - parent.height * 0.355 * cos(self.a) - self.height / 2;
+                text: n + 1;
+                color: WColours.ink;
+                font-size: parent.height * 0.085;
+                font-weight: 600;
+                accessible-role: none;
+            }
+        }
+        if d.shadow: Path {
+            x: 1px;
+            y: 1px;
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.hands;
+            fill: #00000080;
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.hands;
+            fill: WColours.ink;
+        }
+        if d.show-seconds: Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 200;
+            viewbox-height: 200;
+            commands: d.second-hand;
+            fill: d.face == "station" ? red : Palette.accent-background;
+        }
+    }
+    VerticalLayout {
+        alignment: end;
+        spacing: 0px;
+        if !analogue: SText {
+            text: d.time-text + (d.ampm != "" ? " " + d.ampm : "");
+            font-family: d.font;
+            font-weight: d.font-weight;
+            font-size: d.font == "DSEG7 Classic" ? root.height * 0.30 : root.height * 0.36;
+            horizontal-alignment: center;
+            shadow: d.shadow;
+            overflow: clip;
+            vertical-stretch: 1;
+        }
+        if d.show-date: SText { text: d.date-text; font-size: 13px; horizontal-alignment: center; shadow: d.shadow; height: 18px; colour: WColours.ink; }
+        for z in d.zones: HorizontalLayout {
+            height: 18px;
+            padding-left: 6px;
+            padding-right: 6px;
+            SText { text: z.city; font-size: 12px; shadow: d.shadow; colour: WColours.dim; horizontal-stretch: 1; }
+            SText { text: z.time + (z.note != "" ? "  " + z.note : ""); font-size: 12px; shadow: d.shadow; horizontal-alignment: right; }
+        }
+        if d.next-alarm != "": SText { text: "⏰ " + d.next-alarm; font-size: 12px; horizontal-alignment: center; shadow: d.shadow; colour: WColours.dim; height: 18px; }
+    }
+}
+
+component WeatherBody inherits VerticalLayout {
+    in property <WidgetData> d;
+    spacing: 2px;
+    HorizontalLayout {
+        spacing: 8px;
+        WxIcon { name: d.icon; width: 44px; height: 44px; shadow: d.shadow; stroke: 1.6px; }
+        VerticalLayout {
+            alignment: center;
+            SText { text: d.temp; font-size: 26px; font-weight: 300; shadow: d.shadow; }
+            SText { text: d.summary; font-size: 12px; shadow: d.shadow; colour: WColours.dim; }
+        }
+    }
+    SText { text: d.place; font-size: 13px; font-weight: 600; shadow: d.shadow; }
+    HorizontalLayout {
+        spacing: 4px;
+        for day in d.days: VerticalLayout {
+            horizontal-stretch: 1;
+            SText { text: day.day; font-size: 11px; horizontal-alignment: center; shadow: d.shadow; colour: WColours.dim; }
+            HorizontalLayout { alignment: center; WxIcon { name: day.icon; width: 22px; height: 22px; shadow: d.shadow; } }
+            SText { text: day.high + " " + day.low; font-size: 11px; horizontal-alignment: center; shadow: d.shadow; }
+        }
+    }
+    SText { text: d.status; font-size: 10px; shadow: d.shadow; colour: WColours.dim; }
+}
+
+component SonosBody inherits VerticalLayout {
+    in property <WidgetData> d;
+    callback action(string);
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 10px;
+        Rectangle {
+            width: 64px;
+            height: 64px;
+            border-radius: 4px;
+            background: WColours.line;
+            clip: true;
+            if d.has-cover: Image { width: parent.width; height: parent.height; source: d.cover; image-fit: cover; accessible-role: none; }
+            if !d.has-cover: Glyph { x: 20px; y: 20px; width: 24px; height: 24px; d: Glyphs.chevron-right; colour: WColours.dim; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            SText { text: d.title != "" ? d.title : d.found ? "Nothing playing" : "Looking for speakers…"; font-size: 14px; font-weight: 600; shadow: d.shadow; }
+            SText { text: d.artist; font-size: 12px; shadow: d.shadow; colour: WColours.dim; }
+            Rectangle {
+                height: 20px;
+                SText { text: d.room != "" ? d.room + "  ▾" : ""; font-size: 12px; shadow: d.shadow; }
+                TouchArea { clicked => { root.action("rooms") } }
+                accessible-role: button;
+                accessible-label: "Room: " + d.room + ". Choose another";
+                accessible-action-default => { root.action("rooms") }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 2px;
+        alignment: start;
+        WButton { d: "M 18 6 L 10 12 L 18 18 Z M 7 6 L 7 18"; label: "Previous"; shadow: d.shadow; clicked => { root.action("previous") } }
+        WButton { d: d.playing ? "M 8 5 L 8 19 M 16 5 L 16 19" : "M 7 5 L 19 12 L 7 19 Z"; label: d.playing ? "Pause" : "Play"; shadow: d.shadow; clicked => { root.action(d.playing ? "pause" : "play") } }
+        WButton { d: "M 6 6 L 14 12 L 6 18 Z M 17 6 L 17 18"; label: "Next"; shadow: d.shadow; clicked => { root.action("next") } }
+        Slider {
+            width: 110px;
+            minimum: 0;
+            maximum: 100;
+            value: d.volume;
+            accessible-label: "Volume";
+            released(v) => { root.action("volume:" + round(v)) }
+        }
+    }
+    SText { text: d.status; font-size: 10px; shadow: d.shadow; colour: WColours.dim; }
+}
+
+component Meter inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <string> path;
+    in property <color> colour;
+    in property <bool> shadow;
+    spacing: 6px;
+    height: 30px;
+    VerticalLayout {
+        width: 92px;
+        alignment: center;
+        SText { text: root.name; font-size: 11px; shadow: root.shadow; colour: WColours.dim; }
+        SText { text: root.value; font-size: 13px; font-weight: 600; shadow: root.shadow; }
+    }
+    Rectangle {
+        border-radius: 3px;
+        background: WColours.line;
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 30;
+            commands: root.path;
+            stroke: root.colour;
+            stroke-width: 1.5px;
+        }
+    }
+}
+
+component SysmonBody inherits VerticalLayout {
+    in property <WidgetData> d;
+    spacing: 4px;
+    Meter { name: "Processor"; value: d.cpu-text; path: d.cpu-path; colour: #4aa3ff; shadow: d.shadow; }
+    Meter { name: "Memory"; value: d.mem-text; path: d.mem-path; colour: #a67cf0; shadow: d.shadow; }
+    if d.has-gpu: Meter { name: "Graphics"; value: d.gpu-text; path: d.gpu-path; colour: #3cc78a; shadow: d.shadow; }
+    Meter { name: "Network"; value: d.net-text; path: d.net-path; colour: #f0a030; shadow: d.shadow; }
+}
+
+component NoteBody inherits Rectangle {
+    in property <WidgetData> d;
+    callback edited(string);
+    callback action(string);
+    callback focused();
+    // The bar along the top: drag the note by it; • starts a list line.
+    HorizontalLayout {
+        y: 0px;
+        height: 24px;
+        alignment: end;
+        padding-right: 2px;
+        Rectangle {
+            width: 28px;
+            accessible-role: button;
+            accessible-label: "Add a list line";
+            accessible-action-default => { root.action("bullet") }
+            Text { text: "•"; color: #202020a0; font-size: 18px; horizontal-alignment: center; vertical-alignment: center; }
+            TouchArea { clicked => { root.action("bullet") } }
+        }
+    }
+    Rectangle {
+        x: 10px;
+        y: 26px;
+        width: parent.width - 20px;
+        height: parent.height - 32px;
+        clip: true;
+        input := TextInput {
+            width: parent.width;
+            text: d.text;
+            single-line: false;
+            wrap: word-wrap;
+            color: #202020;
+            font-size: 14px;
+            accessible-label: "Sticky note";
+            edited => { root.edited(self.text) }
+            changed has-focus => { if self.has-focus { root.focused() } }
+        }
+    }
+}
+
+// ---- The frame every widget is in ----------------------------------------
+
+export component WidgetFrame inherits Rectangle {
+    in property <WidgetData> d;
+    // Where a drag has taken it so far (dropped: moved()).
+    property <length> dx;
+    property <length> dy;
+    property <bool> dragging;
+    callback moved(length, length);
+    callback menu(length, length);
+    callback action(string);
+    callback note-edited(string);
+    callback note-focused();
+    x: d.x + dx;
+    y: d.y + dy;
+    width: d.width;
+    height: d.height;
+    property <bool> note: d.kind == "note";
+    property <color> bg: note ? d.colour : WColours.card;
+    accessible-role: groupbox;
+    accessible-label: d.label;
+
+    // The frame: background, edge and shadow (none when borderless).
+    Rectangle {
+        background: root.bg.with-alpha(root.bg.alpha / 255 * d.alpha);
+        border-radius: d.borderless ? 0px : 10px;
+        border-width: d.borderless || d.alpha == 0 ? 0px : 1px;
+        border-color: WColours.line;
+        drop-shadow-blur: d.borderless || d.alpha < 0.5 ? 0px : 10px;
+        drop-shadow-color: #00000040;
+        drop-shadow-offset-y: 2px;
+    }
+    // Pressing and dragging anywhere that isn't a control moves it; a
+    // click opens what it stands for (a clock: Clock); right-click (or a
+    // long touch) is its menu.
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.menu(root.x + self.mouse-x, root.y + self.mouse-y);
+            }
+            if e.kind == PointerEventKind.move && self.pressed && (abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px) {
+                root.dragging = true;
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.dragging {
+                    root.moved(d.x + root.dx, d.y + root.dy);
+                    root.dx = 0px;
+                    root.dy = 0px;
+                    root.dragging = false;
+                } else {
+                    root.action("open");
+                }
+            }
+        }
+        moved => {
+            if root.dragging {
+                root.dx += self.mouse-x - self.pressed-x;
+                root.dy += self.mouse-y - self.pressed-y;
+            }
+        }
+    }
+    Rectangle {
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px;
+        height: parent.height - 20px;
+        if d.kind == "clock": ClockBody { d: d; width: parent.width; height: parent.height; }
+        if d.kind == "weather": WeatherBody { d: d; width: parent.width; height: parent.height; }
+        if d.kind == "sonos": SonosBody { d: d; width: parent.width; height: parent.height; action(a) => { root.action(a) } }
+        if d.kind == "sysmon": SysmonBody { d: d; width: parent.width; height: parent.height; }
+    }
+    if root.note: NoteBody {
+        d: d;
+        width: parent.width;
+        height: parent.height;
+        edited(t) => { root.note-edited(t) }
+        action(a) => { root.action(a) }
+        focused => { root.note-focused() }
+    }
+}
+
+// ---- Adding one, and its settings ----------------------------------------
+
+export struct GalleryItem {
+    kind: string,
+    name: string,
+    about: string,
+}
+
+// The gallery (the desktop's menu: Add widgets): one card a kind.
+export component WidgetGallery inherits Window {
+    in property <[GalleryItem]> items;
+    callback chosen(string);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: WColours.dark ? #1c1c1e : #f7f6f5;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: WColours.line;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { text: "Add a widget"; font-size: 16px; font-weight: 600; }
+                for it in root.items: Rectangle {
+                    height: 54px;
+                    border-radius: 6px;
+                    background: t.has-hover ? WColours.line : transparent;
+                    accessible-role: button;
+                    accessible-label: it.name + ". " + it.about;
+                    accessible-action-default => { root.chosen(it.kind) }
+                    VerticalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        alignment: center;
+                        Text { text: it.name; font-weight: 600; }
+                        Text { text: it.about; font-size: 12px; color: WColours.dim; wrap: word-wrap; }
+                    }
+                    t := TouchArea { clicked => { root.chosen(it.kind) } }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Close"; clicked => { root.done() } } }
+            }
+        }
+    }
+}
+
+// One row of a widget's settings. kind: 0 a choice, 1 a switch, 2 a
+// slider (0 to 100), 3 text (a search: the next row's choices follow it).
+export struct WsRow {
+    label: string,
+    kind: int,
+    choices: [string],
+    choice: int,
+    on: bool,
+    value: float,
+    text: string,
+}
+
+export component WidgetSettings inherits Window {
+    in property <string> heading;
+    in property <[WsRow]> rows;
+    callback pick(int, int);
+    callback toggle(int, bool);
+    callback slide(int, float);
+    callback typed(int, string);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        // As tall as its rows; the rest of the window is see-through.
+        Rectangle {
+            y: 0px;
+            height: rows-layout.preferred-height;
+            background: WColours.dark ? #1c1c1e : #f7f6f5;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: WColours.line;
+            rows-layout := VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: root.heading; font-size: 16px; font-weight: 600; }
+                for r[i] in root.rows: HorizontalLayout {
+                    spacing: 10px;
+                    height: 34px;
+                    Text { text: r.label; vertical-alignment: center; width: 150px; overflow: elide; }
+                    if r.kind == 0: ComboBox { horizontal-stretch: 1; model: r.choices; current-index: r.choice; selected(v) => { root.pick(i, self.current-index) } }
+                    if r.kind == 1: HorizontalLayout { alignment: start; Switch { checked: r.on; toggled => { root.toggle(i, self.checked) } accessible-label: r.label; } }
+                    if r.kind == 2: Slider { horizontal-stretch: 1; minimum: 0; maximum: 100; value: r.value; accessible-label: r.label; released(v) => { root.slide(i, v) } }
+                    if r.kind == 3: LineEdit { horizontal-stretch: 1; text: r.text; placeholder-text: "Type to search"; edited(t) => { root.typed(i, t) } }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Done"; primary: true; clicked => { root.done() } } }
+            }
+        }
+    }
+}
+
+// An alarm or timer ringing (R16, rung by the shell for the Clock app):
+// over the windows, at the top of the screen, until answered. The lock
+// screen shows its own (the compositor's).
+export component AlarmBox inherits Window {
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> snooze;
+    callback answer(string);
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Return) { root.answer("dismiss"); return accept; }
+            reject
+        }
+        Rectangle {
+            background: WColours.dark ? #1c1c1e : #f7f6f5;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Palette.accent-background;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000060;
+            HorizontalLayout {
+                padding: 16px;
+                spacing: 14px;
+                Text { text: "⏰"; font-size: 30px; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: root.text; font-size: 18px; font-weight: 600; overflow: elide; }
+                    Text { text: root.detail; color: WColours.dim; overflow: elide; }
+                }
+                if root.snooze: Button { text: "Snooze"; clicked => { root.answer("snooze") } }
+                Button { text: "Dismiss"; primary: true; clicked => { root.answer("dismiss") } }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "transom-authd"
+description = "Transom's authorisation service: checks passwords and carries out approved system changes"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+sha2 = "0.10"
+transom-config = { path = "../transom-config" }

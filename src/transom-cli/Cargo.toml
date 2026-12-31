@@ -1,0 +1,23 @@
+[package]
+name = "transom-cli"
+description = "The transom command: settings, startup items, processes and services"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "transom"
+path = "src/main.rs"
+
+[[bin]]
+name = "fusermount3"
+path = "src/fusermount.rs"
+
+[dependencies]
+libc = "0.2"
+# transom diag focus asks XWayland where its keyboard focus is.
+x11rb = { version = "0.13.0", default-features = false }
+transom-config = { path = "../transom-config" }
+transom-trust = { path = "../transom-trust" }
+transom-ini = { path = "../transom-ini" }

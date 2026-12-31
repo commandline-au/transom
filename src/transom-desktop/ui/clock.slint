@@ -1,0 +1,637 @@
+// Clock (R16): alarms, timers, a stopwatch and the world clock, as Windows'
+// Alarms & Clock. clock/mod.rs fills it; the alarms and timers ring through
+// the desktop shell, which reads the same file.
+
+import { Button, ComboBox, LineEdit, ListView, Palette, SpinBox, Switch } from "std-widgets.slint";
+import { Fonts, Blocker } from "common.slint";
+
+export struct AlarmRow {
+    id: string,
+    // 7:00 (with am-pm apart, so the time can be large and it small).
+    time: string,
+    ampm: string,
+    name: string,
+    days: string,
+    on: bool,
+    // "Rings in 7 h 12 min", or empty when off.
+    rings: string,
+}
+
+export struct TimerRow {
+    id: string,
+    name: string,
+    // 0:04:59
+    left: string,
+    // Its length, as words for the list ("5 min").
+    length: string,
+    running: bool,
+    paused: bool,
+    // Time used so far, 0 .. 1.
+    progress: float,
+}
+
+export struct LapRow {
+    number: string,
+    lap: string,
+    total: string,
+}
+
+export struct CityRow {
+    zone: string,
+    city: string,
+    time: string,
+    // "Tomorrow, +10 h"
+    diff: string,
+}
+
+export struct ZoneChoice {
+    zone: string,
+    // "London (GB)"
+    label: string,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <int> index;
+    callback clicked();
+    height: 36px;
+    border-radius: 4px;
+    background: root.current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    border-width: fs.has-focus ? 2px : 0px;
+    border-color: Palette.accent-background;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-item-index: root.index;
+    accessible-item-count: 4;
+    accessible-action-default => { root.clicked() }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == " " || e.text == Key.Return) { root.clicked(); return accept; }
+            reject
+        }
+    }
+    Text { x: 14px; text: root.text; vertical-alignment: center; overflow: elide; width: parent.width - 20px; font-weight: root.current ? 600 : 400; }
+    if root.current: Rectangle { x: 2px; width: 3px; height: 16px; border-radius: 1.5px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { fs.focus(); root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    background: Palette.background;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: #00000050;
+}
+
+// A tile in a list (an alarm, a timer, a city).
+component Tile inherits Rectangle {
+    background: Palette.alternate-background;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border.transparentize(0.6);
+}
+
+component Dim inherits Text {
+    color: Palette.foreground.transparentize(0.35);
+    overflow: elide;
+}
+
+component PageTitle inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
+    height: 40px;
+    Text { text: root.text; font-size: 22px; font-weight: 600; vertical-alignment: center; }
+    @children
+}
+
+export component ClockWindow inherits Window {
+    // 0 Alarms, 1 Timers, 2 Stopwatch, 3 World clock.
+    in property <int> page;
+    callback choose-page(int);
+    // Something couldn't be saved.
+    in-out property <string> message;
+
+    // Alarms.
+    in property <[AlarmRow]> alarms;
+    in property <string> next-alarm;
+    in property <bool> twelve-hour;
+    // The region's words for morning and afternoon (am, pm).
+    in property <[string]> ampm-names;
+    in property <[string]> sound-names;
+    in property <[string]> snooze-names;
+    callback add-alarm();
+    callback edit-alarm(string);
+    callback toggle-alarm(string, bool);
+    // [clock] wake_on_battery: alarms wake a sleeping laptop on battery too.
+    in property <bool> wake-on-battery;
+    callback set-wake(bool);
+    // The alarm being added or changed.
+    in-out property <bool> alarm-open;
+    in property <bool> alarm-new;
+    in-out property <string> ed-name;
+    in-out property <int> ed-hour;
+    in-out property <int> ed-minute;
+    in-out property <int> ed-pm;
+    in property <[bool]> ed-days;
+    in-out property <int> ed-sound;
+    in-out property <int> ed-snooze;
+    callback toggle-day(int);
+    callback preview-sound();
+    callback save-alarm();
+    callback delete-alarm();
+
+    // Timers.
+    in property <[TimerRow]> timers;
+    callback add-timer();
+    callback edit-timer(string);
+    callback timer-start(string);
+    callback timer-pause(string);
+    callback timer-reset(string);
+    in-out property <bool> timer-open;
+    in property <bool> timer-new;
+    in-out property <string> tm-name;
+    in-out property <int> tm-hours;
+    in-out property <int> tm-minutes;
+    in-out property <int> tm-seconds;
+    callback save-timer();
+    callback delete-timer();
+
+    // Stopwatch.
+    in property <string> sw-time: "00:00.00";
+    in property <bool> sw-running;
+    in property <bool> sw-started;
+    in property <[LapRow]> laps;
+    callback sw-start-pause();
+    callback sw-lap();
+    callback sw-reset();
+
+    // World clock.
+    in property <string> local-time;
+    in property <string> local-date;
+    in property <string> local-zone;
+    in property <[CityRow]> cities;
+    callback remove-city(string);
+    in-out property <bool> city-open;
+    in-out property <string> search;
+    in property <[ZoneChoice]> choices;
+    callback search-changed(string);
+    callback open-cities();
+    callback add-city(string);
+
+    // A dialog closed: the sound preview stops, the keyboard comes back.
+    callback dialog-closed();
+
+    title: "Clock";
+    preferred-width: 760px;
+    preferred-height: 560px;
+    min-width: 480px;
+    min-height: 420px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+    forward-focus: keys;
+
+    function close-dialogs() {
+        root.alarm-open = false;
+        root.timer-open = false;
+        root.city-open = false;
+        root.dialog-closed();
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape && (root.alarm-open || root.timer-open || root.city-open)) { root.close-dialogs(); return accept; }
+            // Ctrl+1 .. Ctrl+4: the pages.
+            if (e.modifiers.control && e.text == "1") { root.choose-page(0); return accept; }
+            if (e.modifiers.control && e.text == "2") { root.choose-page(1); return accept; }
+            if (e.modifiers.control && e.text == "3") { root.choose-page(2); return accept; }
+            if (e.modifiers.control && e.text == "4") { root.choose-page(3); return accept; }
+            if (root.alarm-open || root.timer-open || root.city-open) { return reject; }
+            // The stopwatch: Space starts and pauses, L laps, R resets.
+            if (root.page == 2 && !e.modifiers.control && !e.modifiers.alt) {
+                if (e.text == " ") { root.sw-start-pause(); return accept; }
+                if ((e.text == "l" || e.text == "L") && root.sw-running) { root.sw-lap(); return accept; }
+                if ((e.text == "r" || e.text == "R") && root.sw-started) { root.sw-reset(); return accept; }
+            }
+            // Ctrl+N: a new alarm, timer or city, as the page shows.
+            if (e.modifiers.control && (e.text == "n" || e.text == "N")) {
+                if (root.page == 0) { root.add-alarm(); return accept; }
+                if (root.page == 1) { root.add-timer(); return accept; }
+                if (root.page == 3) { root.open-cities(); return accept; }
+            }
+            reject
+        }
+
+        HorizontalLayout {
+            Rectangle {
+                width: 190px;
+                accessible-role: tab-list;
+                accessible-label: "Pages";
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 2px;
+                    alignment: start;
+                    NavItem { text: "Alarms"; index: 0; current: root.page == 0; clicked => { root.choose-page(0) } }
+                    NavItem { text: "Timers"; index: 1; current: root.page == 1; clicked => { root.choose-page(1) } }
+                    NavItem { text: "Stopwatch"; index: 2; current: root.page == 2; clicked => { root.choose-page(2) } }
+                    NavItem { text: "World clock"; index: 3; current: root.page == 3; clicked => { root.choose-page(3) } }
+                }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+            }
+
+            // Alarms.
+            if root.page == 0: VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                PageTitle {
+                    text: "Alarms";
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Add an alarm"; primary: true; clicked => { root.add-alarm() } }
+                }
+                Dim { text: root.next-alarm; }
+                if root.alarms.length == 0: Dim { text: "No alarms. Add one to be woken or reminded at a time of day."; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+                if root.alarms.length > 0: ListView {
+                    vertical-stretch: 1;
+                    for a in root.alarms: Rectangle {
+                        height: 100px;
+                        // The switch sets its own state when clicked, which
+                        // ends its binding; a change from the file (the
+                        // desktop turning a once-alarm off) is passed on here.
+                        property <bool> on: a.on;
+                        changed on => { sw.checked = self.on; }
+                        Tile {
+                            y: 4px;
+                            height: parent.height - 8px;
+                            accessible-role: list-item;
+                            accessible-label: a.name + ", " + a.time + " " + a.ampm + ", " + a.days + (a.on ? ", on. " + a.rings : ", off");
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: start;
+                                        Text { text: a.time; font-size: 30px; font-weight: 600; color: a.on ? Palette.foreground : Palette.foreground.transparentize(0.5); }
+                                        Text { text: a.ampm; font-size: 14px; vertical-alignment: bottom; color: a.on ? Palette.foreground : Palette.foreground.transparentize(0.5); }
+                                    }
+                                    Text { text: a.name; font-weight: 600; overflow: elide; }
+                                    Dim { text: a.days + (a.on && a.rings != "" ? "  ·  " + a.rings : ""); }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        sw := Switch {
+                                            checked: a.on;
+                                            accessible-label: a.name + (a.on ? " is on" : " is off");
+                                            toggled => { root.toggle-alarm(a.id, self.checked) }
+                                        }
+                                        Button { text: "Edit"; accessible-label: "Edit " + a.name; clicked => { root.edit-alarm(a.id) } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Switch {
+                    text: "Alarms wake the PC from sleep on battery too";
+                    checked: root.wake-on-battery;
+                    // As the alarms' switches: the file's value passed on.
+                    property <bool> saved: root.wake-on-battery;
+                    changed saved => { self.checked = self.saved; }
+                    toggled => { root.set-wake(self.checked) }
+                }
+            }
+
+            // Timers.
+            if root.page == 1: VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                PageTitle {
+                    text: "Timers";
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Add a timer"; primary: true; clicked => { root.add-timer() } }
+                }
+                if root.timers.length == 0: Dim { text: "No timers. Add one for the tea, the oven or a break; it rings even with the Clock closed."; wrap: word-wrap; vertical-stretch: 1; vertical-alignment: top; }
+                if root.timers.length > 0: ListView {
+                    vertical-stretch: 1;
+                    for tm in root.timers: Rectangle {
+                        height: 112px;
+                        Tile {
+                            y: 4px;
+                            height: parent.height - 8px;
+                            accessible-role: list-item;
+                            accessible-label: tm.name + ", " + tm.left + " left of " + tm.length + (tm.running ? ", running" : tm.paused ? ", paused" : "");
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        width: 140px;
+                                        Text { text: tm.name; font-weight: 600; overflow: elide; }
+                                        Dim { text: tm.length + (tm.running ? "  ·  running" : tm.paused ? "  ·  paused" : ""); }
+                                    }
+                                    Text { text: tm.left; font-size: 34px; font-weight: 600; horizontal-stretch: 1; horizontal-alignment: center; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        HorizontalLayout {
+                                        spacing: 6px;
+                                        Button {
+                                            text: tm.running ? "Pause" : "Start";
+                                            primary: true;
+                                            accessible-label: (tm.running ? "Pause " : "Start ") + tm.name;
+                                            clicked => { if (tm.running) { root.timer-pause(tm.id) } else { root.timer-start(tm.id) } }
+                                        }
+                                        Button { text: "Reset"; enabled: tm.running || tm.paused; accessible-label: "Reset " + tm.name; clicked => { root.timer-reset(tm.id) } }
+                                        Button { text: "Edit"; accessible-label: "Edit " + tm.name; clicked => { root.edit-timer(tm.id) } }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 4px;
+                                    border-radius: 2px;
+                                    background: Palette.border.transparentize(0.4);
+                                    Rectangle { x: 0; width: parent.width * tm.progress; border-radius: 2px; background: Palette.accent-background; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stopwatch.
+            if root.page == 2: VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                PageTitle { text: "Stopwatch"; }
+                Text {
+                    text: root.sw-time;
+                    font-size: 56px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    accessible-role: text;
+                    accessible-label: "Stopwatch " + root.sw-time;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Button { text: root.sw-running ? "Pause" : root.sw-started ? "Resume" : "Start"; primary: true; min-width: 96px; clicked => { root.sw-start-pause() } }
+                    Button { text: "Lap"; enabled: root.sw-running; min-width: 96px; clicked => { root.sw-lap() } }
+                    Button { text: "Reset"; enabled: root.sw-started; min-width: 96px; clicked => { root.sw-reset() } }
+                }
+                Dim { text: "Space starts and pauses, L marks a lap, R resets."; horizontal-alignment: center; }
+                if root.laps.length > 0: HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 20px;
+                    Dim { text: "Lap"; width: 60px; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Dim { text: "Lap time"; width: 120px; horizontal-alignment: right; }
+                    Dim { text: "Total"; width: 120px; horizontal-alignment: right; }
+                }
+                ListView {
+                    vertical-stretch: 1;
+                    for l in root.laps: Rectangle {
+                        height: 30px;
+                        accessible-role: list-item;
+                        accessible-label: "Lap " + l.number + ", " + l.lap + ", total " + l.total;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 20px;
+                            Text { text: l.number; width: 60px; vertical-alignment: center; }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: l.lap; width: 120px; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { text: l.total; width: 120px; horizontal-alignment: right; vertical-alignment: center; color: Palette.foreground.transparentize(0.35); }
+                        }
+                    }
+                }
+            }
+
+            // World clock.
+            if root.page == 3: VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                PageTitle {
+                    text: "World clock";
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: "Add a city"; primary: true; clicked => { root.open-cities() } }
+                }
+                Tile {
+                    height: 96px;
+                    accessible-role: text;
+                    accessible-label: "Local time " + root.local-time + ", " + root.local-date;
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: "Local time"; font-weight: 600; }
+                            Dim { text: root.local-date; }
+                            Dim { text: root.local-zone; }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text { text: root.local-time; font-size: 34px; font-weight: 600; vertical-alignment: center; }
+                    }
+                }
+                if root.cities.length == 0: Dim { text: "Add cities to see their time beside yours."; vertical-stretch: 1; vertical-alignment: top; }
+                if root.cities.length > 0: ListView {
+                    vertical-stretch: 1;
+                    for c in root.cities: Rectangle {
+                        height: 80px;
+                        Tile {
+                            y: 4px;
+                            height: parent.height - 8px;
+                            accessible-role: list-item;
+                            accessible-label: c.city + ", " + c.time + ", " + c.diff;
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 12px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    Text { text: c.city; font-weight: 600; overflow: elide; }
+                                    Dim { text: c.diff; }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text { text: c.time; font-size: 26px; font-weight: 600; vertical-alignment: center; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Button { text: "Remove"; accessible-label: "Remove " + c.city; clicked => { root.remove-city(c.zone) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Adding or changing an alarm.
+        if root.alarm-open: Rectangle {
+            Blocker { }
+            Card {
+                width: min(440px, root.width - 32px);
+                height: 390px;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: root.alarm-new ? "Add an alarm" : "Edit alarm"; font-size: 18px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        SpinBox {
+                            init => { self.focus(); }
+                            minimum: root.twelve-hour ? 1 : 0;
+                            maximum: root.twelve-hour ? 12 : 23;
+                            value <=> root.ed-hour;
+                            accessible-label: "Hour";
+                        }
+                        Text { text: ":"; font-size: 18px; vertical-alignment: center; }
+                        SpinBox { minimum: 0; maximum: 59; value <=> root.ed-minute; accessible-label: "Minutes"; }
+                        if root.twelve-hour: ComboBox { model: root.ampm-names; current-index <=> root.ed-pm; width: 80px; accessible-label: "Morning or afternoon"; }
+                    }
+                    LineEdit { text <=> root.ed-name; placeholder-text: "Alarm name"; accessible-label: "Alarm name"; accepted => { root.save-alarm(); if (!root.alarm-open) { keys.focus(); } } }
+                    Text { text: "Repeats (none chosen: only once)"; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for d[i] in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]: Button {
+                            text: d;
+                            checked: root.ed-days[i];
+                            accessible-label: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i] + (root.ed-days[i] ? ", repeats" : ", doesn't repeat");
+                            clicked => { root.toggle-day(i) }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Sound"; width: 70px; vertical-alignment: center; }
+                        ComboBox { model: root.sound-names; current-index <=> root.ed-sound; accessible-label: "Sound"; }
+                        Button { text: "Play"; icon: @image-url("icons/play.svg"); colorize-icon: true; icon-size: 12px; accessible-label: "Play the sound"; clicked => { root.preview-sound() } }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: "Snooze"; width: 70px; vertical-alignment: center; }
+                        ComboBox { model: root.snooze-names; current-index <=> root.ed-snooze; accessible-label: "Snooze time"; }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if !root.alarm-new: Button { text: "Delete"; clicked => { root.delete-alarm(); root.close-dialogs(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button { text: "Save"; primary: true; clicked => { root.save-alarm(); if (!root.alarm-open) { keys.focus(); } } }
+                        Button { text: "Cancel"; clicked => { root.close-dialogs() } }
+                    }
+                }
+            }
+        }
+
+        // Adding or changing a timer.
+        if root.timer-open: Rectangle {
+            Blocker { }
+            Card {
+                width: min(440px, root.width - 32px);
+                height: 250px;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: root.timer-new ? "Add a timer" : "Edit timer"; font-size: 18px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        SpinBox { init => { self.focus(); } minimum: 0; maximum: 99; value <=> root.tm-hours; accessible-label: "Hours"; }
+                        Text { text: "h"; vertical-alignment: center; }
+                        SpinBox { minimum: 0; maximum: 59; value <=> root.tm-minutes; accessible-label: "Minutes"; }
+                        Text { text: "min"; vertical-alignment: center; }
+                        SpinBox { minimum: 0; maximum: 59; value <=> root.tm-seconds; accessible-label: "Seconds"; }
+                        Text { text: "s"; vertical-alignment: center; }
+                    }
+                    LineEdit { text <=> root.tm-name; placeholder-text: "Timer name"; accessible-label: "Timer name"; accepted => { root.save-timer(); if (!root.timer-open) { keys.focus(); } } }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if !root.timer-new: Button { text: "Delete"; clicked => { root.delete-timer(); root.close-dialogs(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button { text: "Save"; primary: true; enabled: root.tm-hours + root.tm-minutes + root.tm-seconds > 0; clicked => { root.save-timer(); if (!root.timer-open) { keys.focus(); } } }
+                        Button { text: "Cancel"; clicked => { root.close-dialogs() } }
+                    }
+                }
+            }
+        }
+
+        // Adding a city to the world clock.
+        if root.city-open: Rectangle {
+            Blocker { }
+            Card {
+                width: min(440px, root.width - 32px);
+                height: min(460px, root.height - 32px);
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: "Add a city"; font-size: 18px; font-weight: 600; }
+                    LineEdit {
+                        init => { self.focus(); }
+                        text <=> root.search;
+                        placeholder-text: "Search for a city";
+                        accessible-label: "Search for a city";
+                        edited(t) => { root.search-changed(t) }
+                        // Enter adds the first found.
+                        accepted => { if (root.choices.length > 0) { root.add-city(root.choices[0].zone); root.close-dialogs(); } }
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for z in root.choices: Rectangle {
+                            height: 32px;
+                            border-radius: 4px;
+                            background: zt.has-hover ? Palette.alternate-background : transparent;
+                            border-width: zf.has-focus ? 2px : 0px;
+                            border-color: Palette.accent-background;
+                            accessible-role: button;
+                            accessible-label: "Add " + z.label;
+                            accessible-action-default => { root.add-city(z.zone); root.close-dialogs(); }
+                            zf := FocusScope {
+                                key-pressed(e) => {
+                                    if (e.text == " " || e.text == Key.Return) { root.add-city(z.zone); root.close-dialogs(); return accept; }
+                                    reject
+                                }
+                            }
+                            Text { x: 10px; text: z.label; vertical-alignment: center; overflow: elide; width: parent.width - 20px; }
+                            zt := TouchArea { clicked => { root.add-city(z.zone); root.close-dialogs(); } }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "Cancel"; clicked => { root.close-dialogs() } }
+                    }
+                }
+            }
+        }
+
+        if root.message != "": Rectangle {
+            Blocker { }
+            Card {
+                width: min(420px, root.width - 32px);
+                height: 160px;
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 12px;
+                    Text { text: "Clock"; font-size: 18px; font-weight: 600; }
+                    Text { text: root.message; wrap: word-wrap; }
+                    HorizontalLayout {
+                        alignment: end;
+                        Button { text: "OK"; primary: true; clicked => { root.message = ""; keys.focus(); } }
+                    }
+                }
+            }
+        }
+    }
+
+    init => { keys.focus(); }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "transom-testclients"
+description = "Tiny test programs for the VM tests: Wayland, X11 and Vulkan windows of one colour, a cover that tries to draw over everything, a virtual game controller, and the clipboard and PNG readers of the screenshot tests"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ash = "0.38"
+libc = "0.2"
+png = "0.18"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+x11rb = { version = "0.13", default-features = false, features = ["xinput", "render", "xfixes"] }
+# tray-item: a tray icon for the tray tests (R13).
+zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
+# transom-testsign: test signatures for the first-run check's VM tests.
+transom-trust = { path = "../transom-trust", features = ["sign"] }

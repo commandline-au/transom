@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="transom_capture_v1">
+  <copyright>
+    Copyright 2026 the Transom authors. GPL-3.0-or-later.
+  </copyright>
+
+  <description summary="screen capture grants and the sharing indicator">
+    Screen sharing and screenshots (docs/screen-sharing.md). Nothing on
+    Transom captures the screen without the person choosing it on the
+    compositor's own picker (or pressing a screenshot key). This protocol
+    is how the portal backend asks for that picker, and how the desktop
+    shell shows and stops what is being shared.
+
+    The pixels themselves travel through the standard
+    ext-image-copy-capture-v1 protocol, but its capture sources can only be
+    made from the grants this protocol hands out: the compositor offers
+    no ext_output_image_capture_source_manager_v1 or
+    ext_foreign_toplevel_image_capture_source_manager_v1, so no client can
+    name a screen or window to capture by itself.
+  </description>
+
+  <interface name="transom_capture_v1" version="1">
+    <description summary="ask the person what to capture">
+      Only transom-portal (Transom's xdg-desktop-portal backend) may bind
+      this global; the compositor checks the program from the socket's
+      peer credentials when it connects, as for the shell.
+    </description>
+
+    <enum name="purpose">
+      <entry name="screencast" value="0" summary="a video stream (ScreenCast portal)"/>
+      <entry name="screenshot" value="1" summary="one picture (Screenshot portal)"/>
+      <entry name="pick_color" value="2" summary="the colour of one pixel (Screenshot portal's PickColor)"/>
+    </enum>
+
+    <enum name="kinds" bitfield="true">
+      <entry name="screen" value="1" summary="a whole screen"/>
+      <entry name="window" value="2" summary="one window"/>
+      <entry name="region" value="4" summary="a rectangle drawn by the person (screenshots only)"/>
+    </enum>
+
+    <enum name="flags" bitfield="true">
+      <entry name="multiple" value="1" summary="the app accepts more than one source"/>
+    </enum>
+
+    <enum name="error">
+      <entry name="unknown_token" value="1" summary="create_source with a token this client wasn't given"/>
+    </enum>
+
+    <request name="pick">
+      <description summary="show the picker">
+        Shows the compositor's picker, naming the app that asked (as the
+        portal knows it; may be empty). The answer comes as events on the
+        new object: source events then done, a color event then done, or
+        cancelled. Only one picker shows at a time; later requests wait.
+      </description>
+      <arg name="pick" type="new_id" interface="transom_capture_pick_v1"/>
+      <arg name="app" type="string" summary="the app's name or id, for the picker's heading"/>
+      <arg name="purpose" type="uint" enum="purpose"/>
+      <arg name="kinds" type="uint" enum="kinds" summary="what the app accepts"/>
+      <arg name="flags" type="uint" enum="flags"/>
+    </request>
+
+    <request name="create_source">
+      <description summary="a capture source from a grant">
+        Makes an ext_image_capture_source_v1 for a token from a source
+        event, for ext_image_copy_capture_manager_v1.create_session. A
+        screencast token may be used once; a screenshot token once.
+      </description>
+      <arg name="source" type="new_id" interface="ext_image_capture_source_v1"/>
+      <arg name="token" type="uint"/>
+    </request>
+
+    <request name="destroy" type="destructor"/>
+  </interface>
+
+  <interface name="transom_capture_pick_v1" version="1">
+    <description summary="one question on the picker"/>
+
+    <event name="source">
+      <description summary="the person chose this">
+        One chosen source. kind is one of the kinds enum's values. x, y,
+        width and height are where it is on the desktop, in logical pixels
+        (a window's size; a region's rectangle), for the portal's stream
+        properties. name is what the picker showed (a screen's name, a
+        window's title).
+      </description>
+      <arg name="token" type="uint"/>
+      <arg name="kind" type="uint"/>
+      <arg name="name" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </event>
+
+    <event name="color">
+      <description summary="the colour picked">Red, green and blue, 0 to 65535.</description>
+      <arg name="red" type="uint"/>
+      <arg name="green" type="uint"/>
+      <arg name="blue" type="uint"/>
+    </event>
+
+    <event name="done">
+      <description summary="all chosen sources were sent"/>
+    </event>
+
+    <event name="cancelled">
+      <description summary="the person said no">
+        Cancel, Esc, or the picker couldn't be shown (the lock screen or
+        the secure prompt is up, no screen is on).
+      </description>
+    </event>
+
+    <request name="destroy" type="destructor">
+      <description summary="forget the question">Closes the picker if it still shows.</description>
+    </request>
+  </interface>
+
+  <interface name="transom_sharing_v1" version="1">
+    <description summary="what is being shared, for the taskbar">
+      Only the desktop shell may bind it. The compositor tells it about
+      every screen or window being shared (a screencast source alive), so
+      the taskbar can show it, and the shell's Stop ends it whatever the
+      app does.
+    </description>
+
+    <event name="started">
+      <arg name="id" type="uint"/>
+      <arg name="app" type="string" summary="the app, as the picker named it"/>
+      <arg name="what" type="string" summary="the screen's name or the window's title"/>
+    </event>
+
+    <event name="stopped">
+      <arg name="id" type="uint"/>
+    </event>
+
+    <request name="stop">
+      <description summary="stop sharing">
+        Ends the sharing: its capture sessions get stopped, its source
+        can't be captured any more. Unknown ids are ignored.
+      </description>
+      <arg name="id" type="uint"/>
+    </request>
+
+    <request name="destroy" type="destructor"/>
+  </interface>
+</protocol>

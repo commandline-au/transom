@@ -1,0 +1,3 @@
+# Transom update signing key: update-release (releases; docs/updates.md). Made 2026-12-27
+# on the release YubiKey, which it can't leave; trusted beside the development key until that is retired.
+e6760c93b75db497e8a85e1dc01130b94b218fc1d8388e6f0cb722fec57035a1

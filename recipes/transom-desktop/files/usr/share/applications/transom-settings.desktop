@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Change how this computer works: network, power, remote access, server roles, updates
+Exec=transom-settings
+Icon=transom-settings
+Categories=System;Settings;
+Keywords=settings;control panel;network;firewall;power;ssh;roles;updates;startup;hostname;

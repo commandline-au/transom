@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# hwtest-ssh: finds a PC running the hardware test disc on the home network
+# and runs ssh to it as root with the developer's key (docs/hardware-testing.md).
+#
+#   tools/hwtest-ssh [ADDRESS] [COMMAND...]
+#
+# Without an address it asks Windows for transom-hwtest.local (mDNS), then
+# looks through this PC's /24 network for SSH servers that take the key.
+# The address found is kept in ~/.cache/transom-hwtest-address for next time.
+set -uo pipefail
+KEY="${TRANSOM_HWTEST_KEY:-$HOME/.ssh/transom_hwtest}"
+CACHE="$HOME/.cache/transom-hwtest-address"
+# The live disc makes new SSH host keys at every start, so there is no key
+# to remember: a known_hosts file would only warn of a "changed" key at each
+# boot. (Nothing is checked either way; this is for test PCs on the home
+# network, docs/hardware-testing.md.)
+OPTS=(-i "$KEY" -o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+
+works() { ssh "${OPTS[@]}" "root@$1" 'test -e /usr/lib/transom/hwtest/root_authorized_keys' 2>/dev/null; }
+
+addr=
+if [ $# -gt 0 ] && [[ "$1" =~ ^[0-9.]+$|\.local$ ]]; then addr=$1; shift; fi
+if [ -z "$addr" ] && [ -s "$CACHE" ] && works "$(cat "$CACHE")"; then addr=$(cat "$CACHE"); fi
+if [ -z "$addr" ] && command -v powershell.exe >/dev/null; then
+    a=$(powershell.exe -NoProfile -Command "(Resolve-DnsName transom-hwtest.local -Type A -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress" 2>/dev/null | tr -d '\r')
+    if [ -n "$a" ] && works "$a"; then addr=$a; fi
+fi
+if [ -z "$addr" ]; then
+    # This PC's address on the home network: the one the default route uses.
+    src=$(ip -4 route get 1.1.1.1 2>/dev/null | grep -o 'src [0-9.]*' | cut -d' ' -f2)
+    base=${src%.*}
+    echo "hwtest-ssh: looking through $base.0/24 for SSH ..." >&2
+    found=$(for i in $(seq 1 254); do
+        (timeout 1 bash -c "exec 3<>/dev/tcp/$base.$i/22 && head -c 20 <&3" 2>/dev/null | grep -q '^SSH-2.0-OpenSSH' && echo "$base.$i") &
+    done; wait)
+    for a in $found; do
+        if works "$a"; then addr=$a; break; fi
+    done
+fi
+if [ -z "$addr" ]; then
+    echo "hwtest-ssh: no PC running the hardware test disc found (is it started, and on the same network?)" >&2
+    exit 1
+fi
+mkdir -p "$(dirname "$CACHE")" && echo "$addr" > "$CACHE"
+[ $# -eq 0 ] && echo "hwtest-ssh: root@$addr" >&2
+tty=(); [ -t 0 ] && tty=(-t)
+exec ssh "${OPTS[@]}" "${tty[@]}" "root@$addr" "$@"

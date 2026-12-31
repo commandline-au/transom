@@ -1,0 +1,16 @@
+[package]
+name = "transom-rdp"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+anyhow = "1"
+async-trait = "0.1"
+ironrdp-server = { version = "0.13", features = ["helper"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+tokio-rustls = "0.26"
+transom-config = { path = "../transom-config" }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

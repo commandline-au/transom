@@ -1,0 +1,5 @@
+# A Wi-Fi adapter that appears while iwd is running (a USB adapter plugged
+# in): iwd can miss it, because the adapter's interface is created a moment
+# after iwd hears of the adapter. Restarting iwd makes it pick up every
+# adapter present. At start-up iwd isn't running yet, so this does nothing.
+ACTION=="add", SUBSYSTEM=="net", ENV{DEVTYPE}=="wlan", RUN+="/usr/bin/transom service try-restart wifi"

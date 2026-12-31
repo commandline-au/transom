@@ -1,0 +1,9 @@
+# tbuild writes this file anew in each image, from image/<name>.ini's version
+# ("(development)" unless release-signed); this copy is only for the package.
+NAME="Transom"
+PRETTY_NAME="Transom 0.1 (development)"
+ID=transom
+VERSION="0.1 (development)"
+VERSION_ID=0.1
+ANSI_COLOR="1;36"
+HOME_URL="https://example.invalid/transom"

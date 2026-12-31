@@ -1,0 +1,13 @@
+[package]
+name = "transom-config"
+description = "Transom's system configuration: built-in defaults plus /config overrides"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-ini.workspace = true
+ed25519-dalek = "2"
+sha2 = "0.10"

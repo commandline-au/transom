@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Media Player
+Comment=Play videos and music
+Exec=transom-media %f
+Icon=transom-media
+Categories=AudioVideo;Audio;Video;Player;
+Keywords=video;music;movie;film;audio;player;mp3;mp4;
+MimeType=video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;video/x-ms-wmv;video/mpeg;audio/mpeg;audio/mp4;audio/flac;audio/ogg;audio/x-wav;audio/x-ms-wma;audio/aac;

@@ -1,0 +1,427 @@
+--- a/dlls/win32u/dibdrv/graphics.c
++++ b/dlls/win32u/dibdrv/graphics.c
+@@ -26,6 +26,7 @@
+ #include <pthread.h>
+ #include "ntgdi_private.h"
+ #include "dibdrv.h"
++#include "winnls.h"
+ 
+ #include "wine/debug.h"
+ 
+@@ -45,7 +46,9 @@
+ };
+ 
+ #define GLYPH_CACHE_PAGE_SIZE  0x100
+-#define GLYPH_CACHE_PAGES      (0x10000 / GLYPH_CACHE_PAGE_SIZE)
++/* Characters up to the end of plane 1 (emoji and symbols) are cached;
++ * those beyond are drawn without being kept. */
++#define GLYPH_CACHE_PAGES      (0x20000 / GLYPH_CACHE_PAGE_SIZE)
+ 
+ struct cached_font
+ {
+@@ -629,6 +632,7 @@
+     UINT page = index / GLYPH_CACHE_PAGE_SIZE;
+     UINT entry = index % GLYPH_CACHE_PAGE_SIZE;
+ 
++    if (page >= GLYPH_CACHE_PAGES) return glyph;
+     if (!font->glyphs[type][page])
+     {
+         struct cached_glyph **ptr;
+@@ -653,7 +657,7 @@
+     enum glyph_type type = (flags & ETO_GLYPH_INDEX) ? GLYPH_INDEX : GLYPH_WCHAR;
+     UINT page = index / GLYPH_CACHE_PAGE_SIZE;
+ 
+-    if (!font->glyphs[type][page]) return NULL;
++    if (page >= GLYPH_CACHE_PAGES || !font->glyphs[type][page]) return NULL;
+     return font->glyphs[type][page][index % GLYPH_CACHE_PAGE_SIZE];
+ }
+ 
+@@ -734,6 +738,15 @@
+ static const BYTE masks[8] = {0x80, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01};
+ static const int padding[4] = {0, 3, 2, 1};
+ 
++/* NtGdiGetGlyphOutline without its cut to 16 bits (as GetGlyphOutlineW):
++ * characters outside the BMP are drawn too. */
++static DWORD get_glyph_outline( DC *dc, UINT index, UINT format, GLYPHMETRICS *metrics,
++                                DWORD size, void *buffer, const MAT2 *mat )
++{
++    PHYSDEV dev = GET_DC_PHYSDEV( dc, pGetGlyphOutline );
++    return dev->funcs->pGetGlyphOutline( dev, index, format, metrics, size, buffer, mat );
++}
++
+ /***********************************************************************
+  *         cache_glyph_bitmap
+  *
+@@ -759,8 +772,7 @@
+     for (i = 0; i < ARRAY_SIZE( indices ); i++)
+     {
+         index = indices[i];
+-        ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, 0, NULL,
+-                                    &identity, FALSE );
++        ret = get_glyph_outline( dc, index, ggo_flags, &metrics, 0, NULL, &identity );
+         if (ret != GDI_ERROR) break;
+     }
+     if (ret == GDI_ERROR) return NULL;
+@@ -775,8 +787,7 @@
+ 
+     if (bit_count == 8) pad = padding[ metrics.gmBlackBoxX % 4 ];
+ 
+-    ret = NtGdiGetGlyphOutline( dc->hSelf, index, ggo_flags, &metrics, size, glyph->bits,
+-                                &identity, FALSE );
++    ret = get_glyph_outline( dc, index, ggo_flags, &metrics, size, glyph->bits, &identity );
+     if (ret == GDI_ERROR)
+     {
+         free( glyph );
+@@ -832,8 +843,25 @@
+ 
+     for (i = 0; i < count; i++)
+     {
+-        if (!(glyph = get_cached_glyph( font, str[i], flags )) &&
+-            !(glyph = cache_glyph_bitmap( dc, font, str[i], flags ))) continue;
++        UINT index = str[i];
++
++        /* A character outside the BMP is drawn for the first of its two
++         * UTF-16 units; the second only moves on by its own (empty) width. */
++        if (!(flags & ETO_GLYPH_INDEX) && IS_SURROGATE_PAIR( str[i], i + 1 < count ? str[i + 1] : 0 ))
++            index = 0x10000 + ((str[i] - HIGH_SURROGATE_START) << 10) + (str[i + 1] - LOW_SURROGATE_START);
++        else if (!(flags & ETO_GLYPH_INDEX) && i && IS_SURROGATE_PAIR( str[i - 1], str[i] ))
++        {
++            if (dx && (flags & ETO_PDY))
++            {
++                x += dx[ i * 2 ];
++                y += dx[ i * 2 + 1];
++            }
++            else if (dx) x += dx[ i ];
++            continue;
++        }
++
++        if (!(glyph = get_cached_glyph( font, index, flags )) &&
++            !(glyph = cache_glyph_bitmap( dc, font, index, flags ))) continue;
+ 
+         glyph_dib.width       = glyph->metrics.gmBlackBoxX;
+         glyph_dib.height      = glyph->metrics.gmBlackBoxY;
+@@ -859,6 +887,7 @@
+             x += glyph->metrics.gmCellIncX;
+             y += glyph->metrics.gmCellIncY;
+         }
++        if (index / GLYPH_CACHE_PAGE_SIZE >= GLYPH_CACHE_PAGES) free( glyph );
+     }
+ }
+ 
+--- a/dlls/win32u/font.c
++++ b/dlls/win32u/font.c
+@@ -1637,7 +1637,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_tahoma_tc[] =
+     "MINGLIU.TTC,PMingLiu\0"
+@@ -1648,7 +1649,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_tahoma_jp[] =
+     "MSGOTHIC.TTC,MS UI Gothic\0"
+@@ -1659,7 +1661,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_tahoma_kr[] =
+     "GULIM.TTC,Gulim\0"
+@@ -1670,7 +1673,8 @@
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_tahoma_non_cjk[] =
+     "MSGOTHIC.TTC,MS UI Gothic\0"
+@@ -1681,7 +1685,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ms_gothic[] =
+     "MINGLIU.TTC,MingLiU\0"
+@@ -1691,7 +1696,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ms_p_gothic[] =
+     "MINGLIU.TTC,PMingLiU\0"
+@@ -1701,7 +1707,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ms_ui_gothic[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1712,7 +1719,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_microsoft_jheng_hei[] =
+     "SEGOEUI.TTF,Segoe UI\0"
+@@ -1721,7 +1729,8 @@
+     "MEIRYO.TTC,Meiryo\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_microsoft_jheng_hei_bold[] =
+     "SEGOEUIB.TTF,Segoe UI Bold\0"
+@@ -1730,7 +1739,8 @@
+     "MEIRYOB.TTC,Meiryo Bold\0"
+     "MALGUNBD.TTF,Malgun Gothic Bold\0"
+     "YUGOTHB.TTC,Yu Gothic UI Bold\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_microsoft_jheng_hei_ui[] =
+     "SEGOEUI.TTF,Segoe UI\0"
+@@ -1739,7 +1749,8 @@
+     "MEIRYO.TTC,Meiryo UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_microsoft_jheng_hei_ui_bold[] =
+     "SEGOEUIB.TTF,Segoe UI Bold\0"
+@@ -1748,7 +1759,8 @@
+     "MEIRYOB.TTC,Meiryo UI Bold\0"
+     "MALGUNBD.TTF,Malgun Gothic Bold\0"
+     "YUGOTHB.TTC,Yu Gothic UI Bold\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_microsoft_jheng_hei_ui_light[] =
+     "SEGOEUIL.TTF,Segoe UI Light\0"
+@@ -1757,7 +1769,8 @@
+     "MEIRYO.TTC,Meiryo UI\0"
+     "MALGUNSL.TTF,Malgun Gothic Semilight\0"
+     "YUGOTHL.TTC,Yu Gothic UI Light\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ming_li_u[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1768,7 +1781,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_p_ming_li_u[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1779,7 +1793,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ming_li_u_hkscs[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1791,7 +1806,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ming_li_u_ext_b[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1803,7 +1819,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_p_ming_li_u_ext_b[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1815,7 +1832,8 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ming_li_u_hkscs_ext_b[] =
+     "MICROSS.TTF,Microsoft Sans Serif\0"
+@@ -1828,42 +1846,48 @@
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "YUGOTHM.TTC,Yu Gothic UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_yu_gothic_ui[] =
+     "SEGOEUI.TTF,Segoe UI\0"
+     "MSJH.TTC,Microsoft JhengHei\0"
+     "MSYH.TTC,Microsoft YaHei\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_yu_gothic_ui_bold[] =
+     "SEGOEUIB.TTF,Segoe UI Bold\0"
+     "MSJHBD.TTC,Microsoft Jhenghei UI Bold\0"
+     "MSYHBD.TTC,Microsoft YaHei Bold\0"
+     "MALGUNBD.TTF,Malgun Gothic Bold\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_yu_gothic_ui_light[] =
+     "SEGOEUIL.TTF,Segoe UI Light\0"
+     "MSJHL.TTC,Microsoft Jhenghei UI Light\0"
+     "MSYHL.TTC,Microsoft YaHei Light\0"
+     "MALGUNSL.TTF,Malgun Gothic Semilight\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_yu_gothic_ui_semilight[] =
+     "SEGOEUISL.TTF,Segoe UI Semilight\0"
+     "MSJH.TTC,Microsoft Jhenghei UI\0"
+     "MSYH.TTC,Microsoft YaHei\0"
+     "MALGUNSL.TTF,Malgun Gothic Semilight\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_yu_gothic_ui_semibold[] =
+     "SEGUISB.TTF,Segoe UI Semibold\0"
+     "MSJH.TTC,Microsoft Jhenghei UI\0"
+     "MSYH.TTC,Microsoft YaHei\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_meiryo[] =
+     "SEGOEUI.TTF,Segoe UI\0"
+@@ -1872,7 +1896,8 @@
+     "MSJH.TTC,Microsoft JhengHei\0"
+     "MSYH.TTC,Microsoft YaHei\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_meiryo_bold[] =
+     "SEGOEUIB.TTF,Segoe UI Bold\0"
+@@ -1881,7 +1906,8 @@
+     "MSJHBD.TTC,Microsoft Jhenghei Bold\0"
+     "MSYHBD.TTC,Microsoft YaHei Bold\0"
+     "MALGUNBD.TTF,Malgun Gothic Bold\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_meiryo_ui[] =
+     "SEGOEUI.TTF,Segoe UI\0"
+@@ -1890,7 +1916,8 @@
+     "MSJH.TTC,Microsoft Jhenghei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_meiryo_ui_bold[] =
+     "SEGOEUIB.TTF,Segoe UI Bold\0"
+@@ -1899,7 +1926,8 @@
+     "MSJHBD.TTC,Microsoft Jhenghei UI Bold\0"
+     "MSYHBD.TTC,Microsoft YaHei UI Bold\0"
+     "MALGUNBD.TTF,Malgun Gothic Bold\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ms_mincho[] =
+     "MINGLIU.TTC,MingLiU\0"
+@@ -1909,7 +1937,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const char system_link_ms_p_mincho[] =
+     "MINGLIU.TTC,PMingLiU\0"
+@@ -1919,7 +1948,8 @@
+     "MSJH.TTC,Microsoft JhengHei UI\0"
+     "MSYH.TTC,Microsoft YaHei UI\0"
+     "MALGUN.TTF,Malgun Gothic\0"
+-    "SEGUISYM.TTF,Segoe UI Symbol\0";
++    "SEGUISYM.TTF,Segoe UI Symbol\0"
++    "SEGUIEMJ.TTF,Segoe UI Emoji\0";
+ 
+ static const struct system_link_reg
+ {
+@@ -4271,7 +4301,18 @@
+     pthread_mutex_lock( &font_lock );
+     for (i = pos = 0; i < count; i++)
+     {
+-        get_glyph_outline( physdev->font, str[i], GGO_METRICS, NULL, &abc, 0, NULL, NULL, physdev->aa_flags );
++        UINT ch = str[i];
++
++        /* A character outside the BMP: its width goes to the first of its
++         * two UTF-16 units, as the text drivers draw it. */
++        if (i && IS_SURROGATE_PAIR( str[i - 1], str[i] ))
++        {
++            dxs[i] = pos;
++            continue;
++        }
++        if (i + 1 < count && IS_SURROGATE_PAIR( str[i], str[i + 1] ))
++            ch = 0x10000 + ((str[i] - HIGH_SURROGATE_START) << 10) + (str[i + 1] - LOW_SURROGATE_START);
++        get_glyph_outline( physdev->font, ch, GGO_METRICS, NULL, &abc, 0, NULL, NULL, physdev->aa_flags );
+         pos += abc.abcA + abc.abcB + abc.abcC;
+         dxs[i] = pos;
+     }

@@ -1,0 +1,116 @@
+// The ransomware tripwire's question (docs/security.md, 3): a Windows
+// program changing many of the person's files was paused; Stop it, Let it
+// continue, or Always allow. And File history's Previous versions of a
+// file or folder (docs/security.md, 4), each restorable in place or beside.
+
+import { Button, Palette, ListView, ScrollView } from "std-widgets.slint";
+import { Fonts, Tip } from "common.slint";
+
+export component TripwireWindow inherits Window {
+    in property <string> program;
+    in property <string> detail;
+    in property <string> note;
+    in property <bool> busy;
+    // File history has copies from before: said only when it's true.
+    in property <bool> has-history;
+    // The tip (R13): what happened and what each button does, calmly.
+    in-out property <bool> show-tip;
+    callback stop();
+    callback carry-on();
+    callback always();
+    callback tip-done(bool);
+
+    title: "A program was paused";
+    preferred-width: 560px;
+    preferred-height: root.show-tip ? 480px : 300px;
+    min-width: 460px;
+    min-height: 260px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    // The answers stay in view whatever the text's length or size: the text
+    // scrolls above them.
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: words.preferred-height;
+            words := VerticalLayout {
+                width: parent.visible-width;
+                spacing: 12px;
+                alignment: start;
+                Text { text: root.program + " was paused"; font-size: 20px; font-weight: 600; wrap: word-wrap; }
+                Text { text: root.detail; wrap: word-wrap; }
+                Text { text: "Ransomware changes many files like this. If you didn't ask it to, stop it." + (root.has-history ? " File history has your files from before." : ""); wrap: word-wrap; color: Palette.foreground.transparentize(0.25); }
+                if root.note != "": Text { text: root.note; wrap: word-wrap; color: Palette.accent-background; }
+                if root.show-tip: Tip {
+                    title: "what this question is";
+                    text: "Transom pauses a Windows program that changes many of your files at once, as ransomware does. Stop it: the program closes." + (root.has-history ? " Your files from before are in File history (Settings, Security, or a file's right-click, Previous versions)." : "") + " Let it continue: this once. Always allow: for a program that changes many files on purpose (a photo organiser, a backup tool).";
+                    pointer-x: -1px;
+                    got-it => { root.show-tip = false; root.tip-done(false); }
+                    tips-off => { root.show-tip = false; root.tip-done(true); }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Always allow for this program"; enabled: !root.busy; clicked => { root.always(); } }
+            Button { text: "Let it continue"; enabled: !root.busy; clicked => { root.carry-on(); } }
+            Button { text: "Stop it"; primary: true; enabled: !root.busy; clicked => { root.stop(); } }
+        }
+    }
+}
+
+export struct VersionRow {
+    when: string,
+    detail: string,
+}
+
+export component VersionsWindow inherits Window {
+    in property <string> name;
+    in property <[VersionRow]> versions;
+    in property <string> note;
+    in property <bool> busy;
+    in-out property <int> current: -1;
+    callback restore(int);
+    callback restore-beside(int);
+
+    title: "Previous versions of " + root.name;
+    preferred-width: 520px;
+    preferred-height: 420px;
+    min-width: 400px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 10px;
+        Text { text: "Previous versions of " + root.name; font-size: 18px; font-weight: 600; wrap: word-wrap; }
+        Text { text: "From File history on the backup drive, newest first."; color: Palette.foreground.transparentize(0.3); }
+        ListView {
+            for v[i] in root.versions: Rectangle {
+                height: 44px;
+                background: i == root.current ? Palette.selection-background : transparent;
+                TouchArea { clicked => { root.current = i; } }
+                VerticalLayout {
+                    padding-left: 8px;
+                    alignment: center;
+                    Text { text: v.when; color: i == root.current ? Palette.selection-foreground : Palette.foreground; }
+                    Text { text: v.detail; font-size: 11px; color: (i == root.current ? Palette.selection-foreground : Palette.foreground).transparentize(0.3); }
+                }
+            }
+        }
+        if root.note != "": Text { text: root.note; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: "Restore beside it"; enabled: !root.busy && root.current >= 0; clicked => { root.restore-beside(root.current); } }
+            Button { text: "Restore"; primary: true; enabled: !root.busy && root.current >= 0; clicked => { root.restore(root.current); } }
+        }
+    }
+}

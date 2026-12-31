@@ -1,0 +1,15 @@
+[package]
+name = "transom-a11y"
+description = "Transom's Slint windows on the accessibility bus (AT-SPI) for screen readers"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2"] }
+# Slint's element tree and its accessibility properties (as Slint's own
+# winit backend reads them), with text inputs' text and caret.
+i-slint-core = { version = "=1.18.1", features = ["accessibility-text"] }
+accesskit = "0.24"
+accesskit_unix = "0.21"

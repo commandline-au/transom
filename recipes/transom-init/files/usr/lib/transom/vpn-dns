@@ -1,0 +1,30 @@
+#!/bin/sh
+# OpenVPN's DNS servers and search domains into the computer's own (R14,
+# docs/network.md, VPN), through openresolv, which dhcpcd shares: while the
+# VPN is up its servers are the ones used (-x), as on Windows for a VPN
+# that takes all traffic. authd runs OpenVPN with --up and --down this.
+case "$script_type" in
+up)
+    servers=""
+    search=""
+    i=1
+    while :; do
+        eval opt=\"\$foreign_option_$i\"
+        [ -z "$opt" ] && break
+        case "$opt" in
+            "dhcp-option DNS "*|"dhcp-option DNS6 "*) servers="$servers ${opt##* }" ;;
+            "dhcp-option DOMAIN "*|"dhcp-option DOMAIN-SEARCH "*) search="$search ${opt##* }" ;;
+        esac
+        i=$((i + 1))
+    done
+    [ -z "$servers" ] && exit 0
+    {
+        [ -n "$search" ] && echo "search$search"
+        for s in $servers; do echo "nameserver $s"; done
+    } | resolvconf -x -a "$dev"
+    ;;
+down)
+    resolvconf -f -d "$dev"
+    ;;
+esac
+exit 0

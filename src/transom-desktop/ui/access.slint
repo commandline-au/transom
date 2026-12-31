@@ -1,0 +1,50 @@
+// The portals' access question (org.freedesktop.impl.portal.Access, asked
+// by xdg-desktop-portal for a sandboxed app, a Flatpak app wanting the
+// camera, say): its title, subtitle and body as the portal gives them, and
+// the portal's two buttons. Esc or closing the window is the deny button.
+
+import { Button, Palette } from "std-widgets.slint";
+import { Fonts } from "common.slint";
+
+export component AccessWindow inherits Window {
+    in property <string> heading;
+    in property <string> subtitle;
+    in property <string> body;
+    in property <string> grant-label: "Allow";
+    in property <string> deny-label: "Deny";
+    // Enter answers with the grant button (the accessibility shortcuts'
+    // question, whose asker may have no pointer; never the portals').
+    in property <bool> enter-grants: false;
+    callback grant();
+    callback deny();
+
+    title: root.heading;
+    preferred-width: 440px;
+    min-width: 360px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.deny(); return accept; }
+            if (root.enter-grants && e.text == Key.Return) { root.grant(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            Text { text: root.heading; font-size: 20px; font-weight: 600; wrap: word-wrap; }
+            if root.subtitle != "": Text { text: root.subtitle; wrap: word-wrap; }
+            if root.body != "": Text { text: root.body; wrap: word-wrap; color: Palette.foreground.transparentize(0.25); }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                padding-top: 12px;
+                Button { text: root.deny-label; clicked => { root.deny(); } }
+                Button { text: root.grant-label; primary: true; clicked => { root.grant(); } }
+            }
+        }
+    }
+    init => { fs.focus(); }
+}

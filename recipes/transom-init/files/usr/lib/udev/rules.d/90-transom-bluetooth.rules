@@ -1,0 +1,3 @@
+# A Bluetooth adapter appeared (at start-up, or a USB dongle plugged in):
+# start the Bluetooth service if it was waiting for one (its 'needs').
+ACTION=="add", SUBSYSTEM=="bluetooth", ENV{DEVTYPE}=="host", RUN+="/usr/bin/transom service devices-changed"

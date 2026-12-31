@@ -1,0 +1,8 @@
+<!doctype html><html><head><title>Hog</title></head><body style="margin:0;background:#808080">
+<script>
+// About 120 MB the page keeps (touched, so it is really in memory).
+const keep = new Uint8Array(120 * 1024 * 1024);
+for (let i = 0; i < keep.length; i += 4096) keep[i] = 1;
+document.title = "Hog " + location.search.slice(1);
+</script>
+</body></html>

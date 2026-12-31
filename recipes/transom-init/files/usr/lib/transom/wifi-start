@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+# The wifi service. The kernel's Wi-Fi core (cfg80211) is loaded first, so iwd
+# finds it at start-up and then sees every Wi-Fi adapter as it appears,
+# including a USB adapter plugged in later. (When the core is loaded while
+# iwd is already waiting for it, iwd can miss the first adapter.)
+/usr/bin/modprobe -q cfg80211
+exec /usr/lib/iwd/iwd

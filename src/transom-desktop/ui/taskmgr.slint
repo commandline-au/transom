@@ -1,0 +1,289 @@
+// Task Manager: processes (with where each came from), performance,
+// startup items and services.
+
+import { Button, LineEdit, ListView, Palette } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs, Blocker } from "common.slint";
+
+export struct ProcRow {
+    name: string,
+    pid: int,
+    user: string,
+    origin: string,
+    cpu: string,
+    memory: string,
+    selected: bool,
+    unknown: bool,
+}
+
+export struct ServiceRow {
+    name: string,
+    state: string,
+    pid: string,
+    detail: string,
+    on: bool,
+    selected: bool,
+}
+
+export struct Graph {
+    title: string,
+    value: string,
+    detail: string,
+    // SVG path data on a 100 x 100 grid.
+    line: string,
+    fill: string,
+}
+
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <bool> current;
+    // Only the symbol, when the window is narrow (as on Windows).
+    in property <bool> compact;
+    callback clicked();
+    height: 40px;
+    border-radius: 4px;
+    background: current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 10px;
+        Glyph { d: root.glyph; y: (parent.height - self.height) / 2; }
+        if !root.compact: Text { text: root.text; vertical-alignment: center; }
+    }
+    if root.current: Rectangle { x: 2px; width: 3px; height: 16px; border-radius: 1.5px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+component Col inherits Rectangle {
+    in property <string> text;
+    in property <int> column;
+    in property <int> sort;
+    callback clicked();
+    height: 30px;
+    background: t.has-hover ? Palette.alternate-background : transparent;
+    Text { x: 8px; text: root.text + (root.sort == root.column ? " ▾" : ""); vertical-alignment: center; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+component GraphCard inherits Rectangle {
+    in property <Graph> g;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            Text { text: g.title; font-size: 16px; font-weight: 600; }
+            Rectangle { }
+            Text { text: g.value; font-size: 16px; }
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: Palette.border;
+            background: Palette.alternate-background;
+            Path {
+                commands: g.fill;
+                fill: Palette.accent-background.transparentize(0.8);
+                viewbox-width: 100;
+                viewbox-height: 100;
+                // stretched to the box (the default keeps the grid square and centres it)
+                fit: fill;
+                width: parent.width;
+                height: parent.height;
+            }
+            Path {
+                commands: g.line;
+                stroke: Palette.accent-background;
+                stroke-width: 1.5px;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                // stretched to the box (the default keeps the grid square and centres it)
+                fit: fill;
+                width: parent.width;
+                height: parent.height;
+            }
+        }
+        Text { text: g.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); wrap: word-wrap; }
+    }
+}
+
+export component TaskManagerWindow inherits Window {
+    in-out property <int> tab;
+    in property <[ProcRow]> procs;
+    in property <[ServiceRow]> services;
+    in property <[ServiceRow]> startup;
+    in property <[Graph]> graphs;
+    in property <string> summary;
+    in property <int> sort;
+    in property <string> message;
+    in property <bool> has-selection;
+    in-out property <string> filter;
+    callback choose(int);
+    callback sort-by(int);
+    callback end-task();
+    callback service(string);
+    callback toggle-startup(int);
+    callback filter-changed(string);
+    callback dismiss();
+
+    title: "Task Manager";
+    preferred-width: 980px;
+    preferred-height: 620px;
+    min-width: 600px;
+    min-height: 360px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    // The page list shrinks to symbols in a narrow window (snapped to half
+    // a small screen, say). The process table: Name and Started by share
+    // what the fixed columns (PID, User, CPU, Memory: 320 px) leave, 2:3,
+    // with the same widths in the header and every row so the columns line
+    // up. Set when the width changes, not bound to it: the layout's own
+    // size depends on them, so a binding would loop.
+    property <bool> compact;
+    property <length> name-w: 200px;
+    property <length> origin-w: 300px;
+    property <length> side-w: compact ? 56px : 190px;
+    function fit() {
+        root.compact = root.width < 820px;
+        let flex = max(120px, root.width - (root.compact ? 56px : 190px) - 24px - 8px - 320px - 16px);
+        root.name-w = flex * 0.4;
+        root.origin-w = flex * 0.6;
+    }
+    init => { root.fit(); }
+    changed width => { root.fit(); }
+
+    HorizontalLayout {
+        // Pages.
+        Rectangle {
+            width: root.side-w;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                Tab { compact: root.compact; text: "Processes"; glyph: Glyphs.apps; current: root.tab == 0; clicked => { root.tab = 0; } }
+                Tab { compact: root.compact; text: "Performance"; glyph: Glyphs.restart; current: root.tab == 1; clicked => { root.tab = 1; } }
+                Tab { compact: root.compact; text: "Startup"; glyph: Glyphs.power; current: root.tab == 2; clicked => { root.tab = 2; } }
+                Tab { compact: root.compact; text: "Services"; glyph: Glyphs.pin; current: root.tab == 3; clicked => { root.tab = 3; } }
+            }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            // The page's heading and its buttons.
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                Text {
+                    text: root.tab == 0 ? "Processes" : root.tab == 1 ? "Performance" : root.tab == 2 ? "Startup" : "Services";
+                    font-size: 20px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle { }
+                if root.tab == 0: LineEdit {
+                    width: 220px;
+                    placeholder-text: "Search processes";
+                    text <=> root.filter;
+                    edited(t) => { root.filter-changed(t) }
+                }
+                if root.tab == 0: Button { text: "End task"; enabled: root.has-selection; clicked => { root.end-task() } }
+                if root.tab == 3: Button { text: "Start"; enabled: root.has-selection; clicked => { root.service("start") } }
+                if root.tab == 3: Button { text: "Stop"; enabled: root.has-selection; clicked => { root.service("stop") } }
+                if root.tab == 3: Button { text: "Restart"; enabled: root.has-selection; clicked => { root.service("restart") } }
+            }
+
+            if root.tab == 0: VerticalLayout {
+                HorizontalLayout {
+                    alignment: start;
+                    Col { text: "Name"; column: 0; sort: root.sort; width: root.name-w + 8px; clicked => { root.sort-by(0) } }
+                    Col { text: "PID"; column: 1; sort: root.sort; width: 70px; clicked => { root.sort-by(1) } }
+                    Col { text: "User"; column: 2; sort: root.sort; width: 90px; clicked => { root.sort-by(2) } }
+                    Col { text: "Started by"; column: 3; sort: root.sort; width: root.origin-w; clicked => { root.sort-by(3) } }
+                    Col { text: "CPU"; column: 4; sort: root.sort; width: 70px; clicked => { root.sort-by(4) } }
+                    Col { text: "Memory"; column: 5; sort: root.sort; width: 90px; clicked => { root.sort-by(5) } }
+                }
+                ListView {
+                    for p[i] in root.procs: Rectangle {
+                        height: 28px;
+                        background: p.selected ? Palette.selection-background.transparentize(0.65) : t.has-hover ? Palette.alternate-background : transparent;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            alignment: start;
+                            Text { text: p.name; width: root.name-w; vertical-alignment: center; overflow: elide; }
+                            Text { text: p.pid; width: 70px; vertical-alignment: center; }
+                            Text { text: p.user; width: 90px; vertical-alignment: center; overflow: elide; }
+                            Text { text: p.origin; width: root.origin-w; vertical-alignment: center; overflow: elide; color: p.unknown ? #c42b1c : Palette.foreground.transparentize(0.3); }
+                            Text { text: p.cpu; width: 70px; vertical-alignment: center; horizontal-alignment: right; }
+                            Text { text: p.memory; width: 90px; vertical-alignment: center; horizontal-alignment: right; }
+                        }
+                        t := TouchArea { clicked => { root.choose(i) } }
+                    }
+                }
+            }
+
+            if root.tab == 1: GridLayout {
+                spacing: 12px;
+                for g[i] in root.graphs: GraphCard {
+                    col: mod(i, 2);
+                    row: floor(i / 2);
+                    g: g;
+                }
+            }
+
+            if root.tab == 2 || root.tab == 3: ListView {
+                for s[i] in (root.tab == 2 ? root.startup : root.services): Rectangle {
+                    height: 44px;
+                    background: s.selected ? Palette.selection-background.transparentize(0.65) : st.has-hover ? Palette.alternate-background : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: s.name; font-weight: 600; }
+                            Text { text: s.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                        }
+                        Text { text: s.state; width: 100px; vertical-alignment: center; }
+                        Text { text: s.pid; width: 70px; vertical-alignment: center; }
+                        if root.tab == 2: Button {
+                            text: s.on ? "Turn off" : "Turn on";
+                            width: 90px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle-startup(i) }
+                        }
+                    }
+                    st := TouchArea { clicked => { root.choose(i) } }
+                }
+            }
+
+            Text { text: root.summary; font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 420px;
+            height: msg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            msg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Task Manager"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss() } }
+                }
+            }
+        }
+    }
+}

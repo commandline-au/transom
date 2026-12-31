@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Puts an update where installed copies of Transom look for it (docs/updates.md,
+# Publishing): its files in a folder named by its serial, and last the signed
+# manifest, so nobody finds a list of files that aren't all there yet, and a
+# download under way of the one before goes on.
+#
+#   tools/publish-update FOLDER PLACE    FOLDER as `tbuild update` made it; PLACE in
+#                                        the store, for example transom/update
+#
+# The store is Cloudflare R2 (R2_ACCOUNT, R2_BUCKET); its key is in a file for
+# curl (R2_KEY, by default ~/.config/commandline-r2.txt: user = "ID:SECRET").
+set -euo pipefail
+from="$1" place="${2%/}"
+key="${R2_KEY:-$HOME/.config/commandline-r2.txt}"
+store="https://${R2_ACCOUNT:?the Cloudflare account ID}.r2.cloudflarestorage.com/${R2_BUCKET:?the bucket}"
+serial=$(sed -n 's/^serial = \([0-9]*\)$/\1/p' "$from/manifest.ini")
+[ -n "$serial" ] && [ -s "$from/manifest.sig" ] || { echo "$from has no signed manifest" >&2; exit 1; }
+
+put() {  # FILE NAME CACHE
+    curl -fsS --retry 5 --retry-all-errors -K "$key" --aws-sigv4 "aws:amz:auto:s3" -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
+        -H "Content-Type: application/octet-stream" -H "Cache-Control: $3" -T "$1" "$store/$place/$2"
+    echo "  $2 ($(stat -c %s "$1") bytes)"
+}
+export -f put; export key store place
+echo "Transom update $serial to $place"
+sed -n '/^\[files\]/,$p' "$from/manifest.ini" | sed -n 's/^\([^ ]*\) = .*/\1/p' | while read -r name; do
+    put "$from/$name" "$serial/$name" "public, max-age=31536000, immutable"
+done
+# (Never kept by Cloudflare. A look that falls between the two finds that they
+# don't match, and Transom looks again within the hour.)
+put "$from/manifest.sig" manifest.sig no-store
+put "$from/manifest.ini" manifest.ini no-store

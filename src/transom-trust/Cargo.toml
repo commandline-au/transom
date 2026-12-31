@@ -1,0 +1,17 @@
+[package]
+name = "transom-trust"
+description = "Transom's first-run check of Windows programs: Authenticode signatures and known-bad lists (docs/security.md)"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# Making test certificates and signing test programs with them (the unit
+# tests and transom-testsign, for the VM tests' test disk only).
+sign = []
+
+[dependencies]
+ring = "0.17"
+
+[dev-dependencies]

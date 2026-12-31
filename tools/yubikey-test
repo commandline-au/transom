@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# yubikey-test: checks signing with a YubiKey from end to end without one
+# (docs/testing.md): tbuild in its container, the window's script in Windows
+# PowerShell, and a pretend YubiKey behind it (tests/files/fake-yubikey.cs).
+# Uses keys and folders of its own; about ten seconds.
+#   tools/yubikey-test [TBUILD]     (the path in the container; default the usual one)
+set -euo pipefail
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+real="${TRANSOM_WORK:-$HOME/transom-work}"
+tbuild="${1:-/tools/target/release/tbuild}"
+# Only the requests are shared; the test's keys vanish with the container.
+work="$(mktemp -d)"
+(cd /mnt/c && exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$repo/tests/files/fake-yubikey.ps1")" \
+  -Folder "$(wslpath -w "$work")" -Count 4) > "$work/window.log" 2>&1 < /dev/null &
+window=$!
+for _ in $(seq 100); do [ -e "$work/ready" ] && break; sleep 0.3; done
+[ -e "$work/ready" ] || { cat "$work/window.log"; exit 1; }
+docker run --rm -v "$repo":/src:ro -v "$work":/work/sign -v "$real":/tools:ro "${IMAGE:-transom-build}" bash -euc '
+  T='"$tbuild"'
+  $T keygen secureboot-test --public=/work/sign/rsa.pem
+  $T keygen update-test --public=/work/sign/ed.pem
+  TRANSOM_SECUREBOOT_KEY=secureboot-test TRANSOM_UPDATE_KEY=update-test $T keycheck
+  openssl verify -check_ss_sig -CAfile /work/secrets/secureboot-test.crt /work/secrets/secureboot-test.crt
+' || { cat "$work/window.log"; exit 1; }
+wait $window
+tr -d '\r' < "$work/window.log"

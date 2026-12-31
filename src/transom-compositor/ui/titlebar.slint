@@ -1,0 +1,91 @@
+// The Windows 11 style title bar the compositor draws for windows that
+// leave their decorations to it (X11 programs, Wine, Transom's own apps).
+// The compositor works out which button the pointer is over and tells this
+// component; this only draws.
+
+component Glyph inherits Path {
+    stroke-width: 1px;
+    width: 10px;
+    height: 10px;
+    viewbox-width: 10;
+    viewbox-height: 10;
+}
+
+component CaptionButton inherits Rectangle {
+    in property <int> kind; // 1 minimise, 2 maximise/restore, 3 close
+    in property <bool> hover;
+    in property <bool> pressed;
+    in property <bool> maximized;
+    in property <bool> dark;
+    in property <color> glyph-colour;
+    width: 46px;
+    background: kind == 3 && (hover || pressed) ? (pressed ? #c42b1cd0 : #c42b1c)
+        : pressed ? (dark ? #ffffff10 : #0000000a)
+        : hover ? (dark ? #ffffff18 : #00000010)
+        : transparent;
+    property <color> c: kind == 3 && (hover || pressed) ? white : glyph-colour;
+
+    if kind == 1: Glyph {
+        commands: "M 0 5.5 L 10 5.5";
+        stroke: c;
+    }
+    if kind == 2 && !maximized: Glyph {
+        commands: "M 0.5 0.5 L 9.5 0.5 L 9.5 9.5 L 0.5 9.5 Z";
+        stroke: c;
+    }
+    if kind == 2 && maximized: Glyph {
+        commands: "M 2.5 0.5 L 9.5 0.5 L 9.5 7.5 M 0.5 2.5 L 7.5 2.5 L 7.5 9.5 L 0.5 9.5 Z";
+        stroke: c;
+    }
+    if kind == 3: Glyph {
+        commands: "M 0 0 L 10 10 M 10 0 L 0 10";
+        stroke: c;
+    }
+}
+
+export component TitleBar inherits Window {
+    in property <string> caption;
+    // The window's own icon (an X11 program's _NET_WM_ICON), if it has one.
+    in property <image> window-icon;
+    in property <bool> active: true;
+    in property <bool> max-state;
+    in property <bool> dark;
+    in property <bool> can-maximize: true;
+    // Which button the pointer is over or pressing: 1 minimise, 2 maximise, 3 close.
+    in property <int> hover;
+    in property <int> pressed;
+
+    property <color> text-colour: dark ? (active ? #ffffff : #ffffff80) : (active ? #000000e4 : #00000070);
+    background: transparent;
+    default-font-family: "Selawik";
+    default-font-size: 12px;
+
+    Rectangle {
+        // Square corners when maximised, rounded otherwise (Windows 11).
+        border-top-left-radius: root.max-state ? 0 : 8px;
+        border-top-right-radius: root.max-state ? 0 : 8px;
+        background: root.dark ? (root.active ? #1c1c1e : #252528) : (root.active ? #eff4f9 : #f3f3f3);
+        clip: true;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            spacing: root.window-icon.width > 0 ? 8px : 0px;
+            if root.window-icon.width > 0: Image {
+                source: root.window-icon;
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: root.caption;
+                color: root.text-colour;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            CaptionButton { kind: 1; hover: root.hover == 1; pressed: root.pressed == 1; dark: root.dark; glyph-colour: root.text-colour; }
+            if root.can-maximize: CaptionButton { kind: 2; hover: root.hover == 2; pressed: root.pressed == 2; maximized: root.max-state; dark: root.dark; glyph-colour: root.text-colour; }
+            CaptionButton { kind: 3; hover: root.hover == 3; pressed: root.pressed == 3; dark: root.dark; glyph-colour: root.text-colour; }
+        }
+    }
+}

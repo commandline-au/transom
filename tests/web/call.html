@@ -1,0 +1,153 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Call test</title>
+<style>
+body{margin:0;background:#202020;color:#fff;font:18px sans-serif}
+#go{position:fixed;left:0;top:0;width:100%;height:50%;border:0;background:#306090;color:#fff;font:28px sans-serif}
+video{position:fixed;bottom:0;width:320px;height:240px;background:#000}
+#local{left:0} #remote{right:0}
+#log{position:fixed;left:0;top:50%;white-space:pre}
+</style></head>
+<body>
+<!-- A video call with itself (tests/vm/jalousie-call.ini; also for trying on
+     real hardware): the camera's track goes through one RTCPeerConnection to
+     a second in the same page, as a call's video goes from one end to the
+     other, minus the network. For each video codec Chromium offers (or the
+     one in ?codec=), the call runs a few seconds and the page reports what
+     was encoded, decoded and shown:
+       CALL VP8 sent=120 got=118 shown=lit(640x480) enc=libvpx dec=libvpx
+     then the last title is the summary:
+       CALL done codecs=VP8,VP9,AV1 ok=VP8,VP9,AV1
+     auto=1 starts without the click; secs=N runs each codec N seconds.
+     wrap=1 first wraps MediaStreamTrack's stop and clone and
+     getDisplayMedia from strict-mode code, as call sites do (their
+     telemetry); if that throws, the title is "CALL wrap-error ...". -->
+<button id="go">Start a call with this page</button>
+<video id="local" autoplay muted playsinline></video>
+<video id="remote" autoplay muted playsinline></video>
+<canvas id="c" width="64" height="48" hidden></canvas>
+<div id="log"></div>
+<script>
+"use strict";
+const p = new URLSearchParams(location.search);
+const secs = Number(p.get("secs") || 5);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let started = false;
+
+function report(s) {
+    document.title = "CALL " + s;
+    document.getElementById("log").textContent += s + "\n";
+}
+
+// Is the picture more than black? (vivid and real cameras both pass.)
+function lit(v) {
+    if (v.videoWidth === 0) return "none";
+    const c = document.getElementById("c");
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(v, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let sum = 0, sq = 0, n = d.length / 4;
+    for (let j = 0; j < d.length; j += 4) {
+        const y = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+        sum += y;
+        sq += y * y;
+    }
+    const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+    return (mean > 16 || sd > 8 ? "lit" : "black") + `(${v.videoWidth}x${v.videoHeight})`;
+}
+
+async function call(stream, codec) {
+    const a = new RTCPeerConnection(), b = new RTCPeerConnection();
+    a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
+    b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+    const remote = document.getElementById("remote");
+    remote.srcObject = null;
+    b.ontrack = (e) => { remote.srcObject = new MediaStream([e.track]); };
+    const t = a.addTransceiver(stream.getVideoTracks()[0], { direction: "sendonly" });
+    const caps = RTCRtpSender.getCapabilities("video").codecs.filter((c) => c.mimeType === "video/" + codec);
+    t.setCodecPreferences(caps);
+    await a.setLocalDescription();
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription();
+    await a.setRemoteDescription(b.localDescription);
+    await sleep(secs * 1000);
+    let sent = 0, got = 0, enc = "-", dec = "-", used = "-";
+    const codecs = {};
+    for (const s of (await a.getStats()).values()) {
+        if (s.type === "codec") codecs[s.id] = s.mimeType;
+        if (s.type === "outbound-rtp" && s.kind === "video") {
+            sent = s.framesEncoded || 0;
+            enc = s.encoderImplementation || "-";
+            used = s.codecId;
+        }
+    }
+    for (const s of (await b.getStats()).values()) {
+        if (s.type === "inbound-rtp" && s.kind === "video") {
+            got = s.framesDecoded || 0;
+            dec = s.decoderImplementation || "-";
+        }
+    }
+    const shown = lit(remote);
+    a.close();
+    b.close();
+    const name = (codecs[used] || "-").replace("video/", "");
+    return { line: `${codec} sent=${sent} got=${got} shown=${shown} enc=${enc} dec=${dec} used=${name}`,
+             ok: sent > 0 && got > 0 && shown.startsWith("lit") && name === codec };
+}
+
+// As call sites do: their own stop, clone and getDisplayMedia around the
+// browser's (this script is strict, as theirs are).
+function wrap() {
+    const T = MediaStreamTrack.prototype, M = MediaDevices.prototype;
+    const stop = T.stop, clone = T.clone, gdm = M.getDisplayMedia;
+    T.stop = function () { return stop.apply(this, arguments); };
+    T.clone = function () { return clone.apply(this, arguments); };
+    M.getDisplayMedia = function () { return gdm.apply(this, arguments); };
+}
+
+async function run() {
+    if (started) return;
+    started = true;
+    if (p.get("wrap")) {
+        try {
+            wrap();
+            report("wrapped");
+        } catch (e) {
+            report(`wrap-error ${e.name}: ${e.message}`);
+            return;
+        }
+    }
+    document.getElementById("go").textContent = "Calling…";
+    let stream;
+    try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    } catch (e) {
+        report(`error ${e.name}`);
+        return;
+    }
+    document.getElementById("local").srcObject = stream;
+    const all = [...new Set(RTCRtpSender.getCapabilities("video").codecs.map((c) => c.mimeType.replace("video/", "")))]
+        .filter((c) => !["rtx", "red", "ulpfec", "flexfec-03"].includes(c));
+    const want = p.get("codec") ? [p.get("codec")] : all;
+    const ok = [];
+    for (const codec of want) {
+        if (!all.includes(codec)) {
+            report(`${codec} not offered`);
+            continue;
+        }
+        try {
+            const r = await call(stream, codec);
+            report(r.line);
+            if (r.ok) ok.push(codec);
+        } catch (e) {
+            report(`${codec} error ${e.name} ${e.message}`);
+        }
+    }
+    stream.getTracks().forEach((t) => t.stop());
+    await sleep(500);
+    report(`done codecs=${all.join(",")} ok=${ok.join(",") || "none"}`);
+}
+
+document.getElementById("go").onclick = run;
+if (p.get("auto")) run();
+</script>
+</body></html>

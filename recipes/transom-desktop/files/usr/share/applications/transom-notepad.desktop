@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Notepad
+Comment=Edit plain text files
+Exec=transom-notepad %f
+Icon=transom-notepad
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+Keywords=text;editor;txt;

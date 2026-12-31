@@ -1,0 +1,40 @@
+--- a/drivers/video/fbdev/core/fbcon.c
++++ b/drivers/video/fbdev/core/fbcon.c
+@@ -308,6 +308,15 @@
+ {
+ 	struct fbcon_par *par = info->fbcon_par;
+ 
++	/*
++	 * Transom: with two display devices, unregistering the console's
++	 * framebuffer (at power-off) remaps the consoles to the other one
++	 * without opening it, so its fbcon_par is NULL. Treat that as
++	 * inactive rather than oops on "reboot: Power down" and panic.
++	 */
++	if (!par)
++		return false;
++
+ 	return info->state == FBINFO_STATE_RUNNING &&
+ 		vc->vc_mode == KD_TEXT && !par->graphics && !fbcon_skip_panic(info);
+ }
+@@ -1416,6 +1425,10 @@
+ 	struct fbcon_par *par = info->fbcon_par;
+  	int c = scr_readw((u16 *) vc->vc_pos);
+ 
++	/* Transom: see fbcon_is_active. */
++	if (!par)
++		return;
++
+ 	par->cur_blink_jiffies = msecs_to_jiffies(vc->vc_cur_blink_ms);
+ 
+ 	if (!fbcon_is_active(vc, info) || vc->vc_deccm != 1)
+@@ -2294,6 +2307,10 @@
+ 	struct fb_info *info = fbcon_info_from_console(vc->vc_num);
+ 	struct fbcon_par *par = info->fbcon_par;
+ 
++	/* Transom: see fbcon_is_active. */
++	if (!par)
++		return false;
++
+ 	if (mode_switch) {
+ 		struct fb_var_screeninfo var = info->var;
+ 

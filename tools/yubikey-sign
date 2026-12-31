@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# yubikey-sign: opens the Windows window that signs a release with a YubiKey
+# (docs/updates.md, Signing keys). Run it before a build whose keys are on
+# one; tbuild waits for it. WSL has no USB ports, so it runs on the Windows
+# side, and asks for the PIN there.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sign="${TRANSOM_WORK:-$HOME/transom-work}/sign"
+# Made here, by you: the window (your Windows account) writes into it.
+mkdir -p "$sign"
+[ -w "$sign" ] || { echo "$sign isn't yours to write in: sudo chown $(id -un) $sign" >&2; exit 1; }
+cd /mnt/c
+cmd.exe /c start "Transom signing" powershell.exe -NoProfile -NoLogo -ExecutionPolicy Bypass \
+  -File "$(wslpath -w "$here/yubikey/sign.ps1")" -Folder "$(wslpath -w "$sign")"
+echo "The signing window is open on Windows. Type the PIN there."

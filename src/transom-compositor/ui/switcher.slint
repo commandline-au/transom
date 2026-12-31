@@ -1,0 +1,65 @@
+// Alt+Tab (one row of windows, most recent first) and Windows+Tab (task
+// view: every window in a grid). The compositor draws each window's live
+// picture into its card's thumbnail area; this draws the rest.
+
+import { Palette } from "std-widgets.slint";
+
+export struct Card {
+    title: string,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+}
+
+export component Switcher inherits Window {
+    in property <[Card]> cards;
+    in property <int> selected;
+    in property <bool> task-view;
+    in property <length> panel-x;
+    in property <length> panel-y;
+    in property <length> panel-w;
+    in property <length> panel-h;
+    callback chosen(int);
+    callback dismissed();
+
+    default-font-family: "Selawik";
+    default-font-size: 13px;
+    background: transparent;
+
+    Rectangle {
+        background: root.task-view ? #000000a8 : #00000040;
+        TouchArea { clicked => { root.dismissed() } }
+    }
+    if !root.task-view: Rectangle {
+        x: root.panel-x;
+        y: root.panel-y;
+        width: root.panel-w;
+        height: root.panel-h;
+        border-radius: 12px;
+        background: #1c1c1ee8;
+    }
+    for c[i] in root.cards: Rectangle {
+        x: c.x;
+        y: c.y;
+        width: c.w;
+        height: c.h;
+        border-radius: 8px;
+        background: i == root.selected ? #ffffff30 : t.has-hover ? #ffffff1c : #ffffff10;
+        border-width: i == root.selected ? 2px : 0;
+        border-color: Palette.accent-background;
+        Text {
+            x: 10px;
+            y: 6px;
+            width: parent.width - 20px;
+            height: 20px;
+            text: c.title;
+            color: white;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        t := TouchArea {
+            clicked => { root.chosen(i) }
+        }
+    }
+}

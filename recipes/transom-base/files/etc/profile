@@ -1,0 +1,5 @@
+# Login shell settings for all users (Transom default).
+export PATH=/usr/local/bin:/usr/bin
+export LANG=en_AU.UTF-8
+umask 022
+[ -r /etc/bash.bashrc ] && [ -n "$BASH_VERSION" ] && . /etc/bash.bashrc

@@ -1,0 +1,56 @@
+// Terminal: the screen is drawn by the program (a picture of the text
+// grid); this passes keys, the mouse and the window size to it.
+
+export component TerminalWindow inherits Window {
+    in property <image> frame;
+    in property <string> heading: "Terminal";
+    callback key(string, bool, bool, bool) -> bool;
+    callback resized(length, length);
+    callback scrolled(length);
+    callback mouse(int, length, length);
+
+    title: root.heading;
+    preferred-width: 820px;
+    preferred-height: 520px;
+    min-width: 240px;
+    min-height: 120px;
+    background: #0c0c0c;
+    forward-focus: keys;
+
+    changed width => { root.resized(self.width, self.height); }
+    changed height => { root.resized(self.width, self.height); }
+    init => { root.resized(self.width, self.height); }
+
+    Image {
+        x: 0;
+        y: 0;
+        source: root.frame;
+        image-rendering: pixelated;
+        width: self.source.width * 1px;
+        height: self.source.height * 1px;
+    }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.key(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift)) { return accept; }
+            reject
+        }
+        TouchArea {
+            mouse-cursor: text;
+            scroll-event(e) => {
+                root.scrolled(e.delta-y);
+                accept
+            }
+            pointer-event(e) => {
+                if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                    keys.focus();
+                    root.mouse(0, self.mouse-x, self.mouse-y);
+                } else if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                    root.mouse(2, self.mouse-x, self.mouse-y);
+                } else if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                    root.mouse(3, self.mouse-x, self.mouse-y);
+                }
+            }
+            moved => { root.mouse(1, self.mouse-x, self.mouse-y); }
+        }
+    }
+}

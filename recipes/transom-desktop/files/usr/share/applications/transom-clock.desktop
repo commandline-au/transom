@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Comment=Alarms, timers, a stopwatch and the world clock
+Exec=transom-clock
+Icon=transom-clock
+Categories=Utility;Clock;
+Keywords=alarm;timer;stopwatch;world clock;time zone;clock;

@@ -1,0 +1,83 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Share test</title>
+<style>
+body{margin:0;background:#3070c0;font:20px sans-serif;color:#fff}
+#go{position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:#6040a0;color:#fff;font:28px sans-serif}
+#v{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0}
+</style></head>
+<body>
+<!-- Screen sharing test page (tests/vm/jalousie-share.ini; R12), served by
+     media-server.py. A click asks for getDisplayMedia (Chromium wants a
+     click for it); the person, or the test's keys, choose on Transom's
+     picker. The result goes in the title, which Jalousie writes to its
+     test log, about twice a second while the share runs:
+       SHARE live n=N w=W h=H centre=#rrggbb frames=F
+       SHARE ended n=N frames=F       (the track ended: Stop on the chip or the taskbar)
+       SHARE error NAME
+     and before them "Share test stopper=yes" and, at the click, "SHARE
+     asking wrapped=yes" when Jalousie's lines (which keep the page's screen
+     tracks for the chip's Stop) are in the page.
+     centre is the middle pixel of the shared picture, so a window of a
+     known colour shared shows its colour (real frames, not a black
+     stand-in); frames counts the video frames the page got. The page's
+     own colour (#3070c0) shows once the button has gone, and turns green
+     (#20a040) 4 s into a share. -->
+<button id="go">Share your screen</button>
+<video id="v" autoplay muted playsinline></video>
+<canvas id="c" width="64" height="48" hidden></canvas>
+<script>
+"use strict";
+let n = 0, frames = 0, ended = false, track = null;
+const v = document.getElementById("v");
+const c = document.getElementById("c");
+const g = c.getContext("2d", { willReadFrequently: true });
+const hex = (x) => x.toString(16).padStart(2, "0");
+
+function count() {
+    frames++;
+    if (!ended) v.requestVideoFrameCallback(count);
+}
+
+function sample() {
+    if (ended || !track) return;
+    n++;
+    let centre = "none";
+    if (v.videoWidth) {
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const d = g.getImageData(c.width / 2, c.height / 2, 1, 1).data;
+        centre = "#" + hex(d[0]) + hex(d[1]) + hex(d[2]);
+    }
+    document.title = `SHARE live n=${n} w=${v.videoWidth} h=${v.videoHeight} centre=${centre} frames=${frames}`;
+}
+
+async function share() {
+    document.getElementById("go").remove();
+    document.title = "SHARE asking wrapped=" + (isWrapped() ? "yes" : "no");
+    try {
+        const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        track = s.getVideoTracks()[0];
+        track.addEventListener("ended", () => {
+            ended = true;
+            document.title = `SHARE ended n=${n} frames=${frames}`;
+        });
+        v.srcObject = s;
+        v.requestVideoFrameCallback(count);
+        try { await v.play(); } catch (e) { /* muted: allowed */ }
+        setInterval(sample, 500);
+        // The page turns green 4 s into the share: the frames must follow
+        // (a live picture, not one taken at the start).
+        setTimeout(() => { document.body.style.background = "#20a040"; }, 4000);
+    } catch (e) {
+        document.title = `SHARE error ${e.name}`;
+    }
+}
+
+// Whether Jalousie's lines are in the page: its stopper (under a name of
+// its own) from the start, and getDisplayMedia no longer the browser's own
+// by the time the page asks.
+const isWrapped = () => !String(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia).includes("[native code]");
+const stopper = Object.getOwnPropertyNames(window).some((n) => n.startsWith("__jalousie_"));
+document.title = "Share test stopper=" + (stopper ? "yes" : "no");
+document.getElementById("go").addEventListener("click", share);
+</script>
+</body></html>

@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# The bluetooth service. Pairings (link keys) are kept in /config/bluetooth,
+# readable by root only, so they survive restarts on a data disk.
+mkdir -p /config/bluetooth
+chmod 700 /config/bluetooth
+exec /usr/lib/bluetooth/bluetoothd --nodetach

@@ -1,0 +1,347 @@
+// The snip overlay (Windows+Shift+S, and the Screenshot portal): the
+// screen frozen as it was (drawn under this by the compositor), dimmed,
+// with a bar to choose a rectangle, a window or a whole screen, as
+// Windows' Snipping Tool does. Also picks one pixel's colour for the
+// portal's PickColor.
+
+import { Palette } from "std-widgets.slint";
+
+export struct SnipBox {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+}
+
+export component SnipScreen inherits Window {
+    // Empty for the person's own snips; "<app> asks for a screenshot" for
+    // the portal.
+    in property <string> heading;
+    // 0 rectangle, 1 window, 2 screen.
+    in-out property <int> mode: 0;
+    in property <bool> allow-rectangle: true;
+    in property <bool> allow-window: true;
+    in property <bool> allow-screen: true;
+    in property <bool> color-mode;
+    // Windows bottom to top, screens.
+    in property <[SnipBox]> windows;
+    in property <[SnipBox]> screens;
+    // Where the bar goes (the middle of the first screen's top).
+    in property <length> bar-x;
+    in property <bool> armed;
+    // Draw the pointer into the picture (off by default, as on Windows).
+    in-out property <bool> pointer;
+    // The taskbar (and its menus, notifications) in the picture: the screen
+    // as it looks (on by default). R13.
+    in-out property <bool> taskbar: true;
+    // Tips (R13, design rule 10): the walk-through below the bar, while on.
+    in-out property <bool> tips;
+    in-out property <int> tip-step: 0;
+    in property <bool> walk-through;
+    callback chosen(length, length, length, length);
+    callback picked(length, length);
+    callback cancel();
+    // Wait this many seconds with the screen live (to open a menu or show
+    // a tooltip), then freeze it again and come back.
+    callback wait(int);
+    callback pointer-changed(bool);
+    callback taskbar-changed(bool);
+    callback tips-changed(bool);
+    callback walk-through-done();
+    // What the button under the pointer does (the bar's tooltips).
+    property <string> hint;
+    property <bool> delay-open;
+
+    default-font-family: "Selawik";
+    default-font-size: 13px;
+    background: transparent;
+
+    property <length> sx;
+    property <length> sy;
+    property <length> ex;
+    property <length> ey;
+    property <bool> dragging;
+    property <length> left: min(root.sx, root.ex);
+    property <length> top: min(root.sy, root.ey);
+    property <length> right: max(root.sx, root.ex);
+    property <length> bottom: max(root.sy, root.ey);
+
+    public function take-keys() {
+        scope.focus();
+    }
+
+    forward-focus: scope;
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.cancel(); return accept; }
+            accept
+        }
+    }
+
+    // The dim, with a clear hole where the rectangle is being drawn.
+    if !root.dragging: Rectangle { background: #00000060; }
+    if root.dragging: Rectangle {
+        Rectangle { x: 0; y: 0; width: parent.width; height: root.top; background: #00000060; }
+        Rectangle { x: 0; y: root.bottom; width: parent.width; height: parent.height - root.bottom; background: #00000060; }
+        Rectangle { x: 0; y: root.top; width: root.left; height: root.bottom - root.top; background: #00000060; }
+        Rectangle { x: root.right; y: root.top; width: parent.width - root.right; height: root.bottom - root.top; background: #00000060; }
+        Rectangle {
+            x: root.left; y: root.top; width: root.right - root.left; height: root.bottom - root.top;
+            border-width: 1px; border-color: white;
+        }
+    }
+
+    // Rectangle mode (and colour picking): press, drag, let go.
+    if root.mode == 0 || root.color-mode: TouchArea {
+        mouse-cursor: crosshair;
+        pointer-event(e) => {
+            if (!root.armed) { return; }
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+                root.sx = self.mouse-x; root.sy = self.mouse-y;
+                root.ex = self.mouse-x; root.ey = self.mouse-y;
+                root.dragging = !root.color-mode;
+            }
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+                if (root.color-mode) {
+                    root.picked(self.mouse-x, self.mouse-y);
+                } else if (root.dragging) {
+                    root.dragging = false;
+                    if (root.right - root.left >= 4px && root.bottom - root.top >= 4px) {
+                        root.chosen(root.left, root.top, root.right - root.left, root.bottom - root.top);
+                    }
+                }
+            }
+            if (e.kind == PointerEventKind.down && e.button == PointerEventButton.right) { root.cancel(); }
+        }
+        moved => {
+            if (root.dragging) { root.ex = self.mouse-x; root.ey = self.mouse-y; }
+        }
+    }
+
+    // Window and screen modes: the one under the pointer lights up.
+    if root.mode == 1 && !root.color-mode: Rectangle {
+        for b in root.windows: Rectangle {
+            x: b.x; y: b.y; width: b.w; height: b.h;
+            background: wt.has-hover ? #ffffff30 : transparent;
+            border-width: wt.has-hover ? 2px : 0;
+            border-color: Palette.accent-background;
+            wt := TouchArea {
+                clicked => { if (root.armed) { root.chosen(b.x, b.y, b.w, b.h); } }
+            }
+        }
+    }
+    if root.mode == 2 && !root.color-mode: Rectangle {
+        for b in root.screens: Rectangle {
+            x: b.x; y: b.y; width: b.w; height: b.h;
+            background: st.has-hover ? #ffffff30 : transparent;
+            border-width: st.has-hover ? 3px : 0;
+            border-color: Palette.accent-background;
+            st := TouchArea {
+                clicked => { if (root.armed) { root.chosen(b.x, b.y, b.w, b.h); } }
+            }
+        }
+    }
+
+    // The bar.
+    Rectangle {
+        x: root.bar-x - self.width / 2;
+        y: 12px;
+        width: bar.preferred-width;
+        height: root.heading == "" ? 44px : 70px;
+        background: #202024f0;
+        border-radius: 8px;
+        // Resting between buttons: what the bar is for.
+        bt := TouchArea { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
+            if root.heading != "": Text { text: root.heading; color: white; horizontal-alignment: center; }
+            bar := HorizontalLayout {
+                spacing: 4px;
+                for m[i] in [
+                    { label: "Rectangle", on: root.allow-rectangle && !root.color-mode, tip: "Rectangle: draw around what to keep. The screen is frozen, so nothing closes while you draw." },
+                    { label: "Window", on: root.allow-window && !root.color-mode, tip: "Window: click the window to keep; the one under the pointer is outlined." },
+                    { label: "Full screen", on: root.allow-screen && !root.color-mode, tip: "Full screen: click the screen to keep." },
+                ]: Rectangle {
+                    visible: m.on;
+                    width: m.on ? lbl.preferred-width + 20px : 0;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: root.mode == i ? Palette.accent-background : mt.has-hover ? #ffffff20 : transparent;
+                    lbl := Text { text: m.label; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    mt := TouchArea {
+                        clicked => { root.mode = i; }
+                        changed has-hover => { if (self.has-hover) { root.hint = m.tip; } }
+                    }
+                }
+                if root.color-mode: Text { text: "Click a colour"; color: white; vertical-alignment: center; }
+                if !root.color-mode: Rectangle { width: 1px; background: #ffffff40; }
+                if !root.color-mode: Rectangle {
+                    width: pl.preferred-width + 20px;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: root.pointer ? #ffffff30 : pt.has-hover ? #ffffff20 : transparent;
+                    pl := Text { text: root.pointer ? "Pointer: on" : "Pointer: off"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    pt := TouchArea {
+                        clicked => { root.pointer = !root.pointer; root.pointer-changed(root.pointer); }
+                        changed has-hover => { if (self.has-hover) { root.hint = "Pointer: draw the mouse pointer into the picture, or leave it out."; } }
+                    }
+                }
+                if !root.color-mode && root.heading == "": Rectangle {
+                    width: tl.preferred-width + 20px;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: root.taskbar ? #ffffff30 : tbt.has-hover ? #ffffff20 : transparent;
+                    tl := Text { text: root.taskbar ? "Taskbar: on" : "Taskbar: off"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    tbt := TouchArea {
+                        clicked => { root.taskbar = !root.taskbar; root.taskbar-changed(root.taskbar); }
+                        changed has-hover => { if (self.has-hover) { root.hint = "Taskbar: the taskbar, its menus and notifications in the picture (the screen as it looks), or left out. The screen is taken again at once."; } }
+                    }
+                }
+                if !root.color-mode: Rectangle {
+                    width: dly.preferred-width + 20px;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: root.delay-open ? #ffffff30 : dt.has-hover ? #ffffff20 : transparent;
+                    dly := Text { text: "Delay ▾"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    dt := TouchArea {
+                        clicked => { root.delay-open = !root.delay-open; }
+                        changed has-hover => { if (self.has-hover) { root.hint = "Delay: the screen comes back to life for a few seconds, to open a menu or show a tooltip; then it freezes and you choose the area."; } }
+                    }
+                }
+                if root.heading == "": Rectangle {
+                    width: tpl.preferred-width + 20px;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: root.tips ? #ffffff30 : tpt.has-hover ? #ffffff20 : transparent;
+                    tpl := Text { text: root.tips ? "Tips: on" : "Tips: off"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    tpt := TouchArea {
+                        clicked => { root.tips = !root.tips; root.tips-changed(root.tips); }
+                        changed has-hover => { if (self.has-hover) { root.hint = "Tips: short explanations like the one below, here and across Transom (also in Settings, Personalise)."; } }
+                    }
+                }
+                Rectangle {
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 4px;
+                    background: ct.has-hover ? #c42b1c : transparent;
+                    Text { text: "✕"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    ct := TouchArea {
+                        clicked => { root.cancel(); }
+                        changed has-hover => { if (self.has-hover) { root.hint = "Close: no picture (Esc does the same)."; } }
+                    }
+                }
+            }
+        }
+    }
+
+    // The bar's tooltip: what the button under the pointer does, or the
+    // bar's own purpose while the pointer rests on it.
+    if root.hint != "" || bt.has-hover: Rectangle {
+        x: root.bar-x - 240px;
+        y: root.heading == "" ? 62px : 88px;
+        width: 480px;
+        height: htx.preferred-height + 12px;
+        background: #202024e8;
+        border-radius: 6px;
+        htx := Text {
+            x: 8px;
+            width: parent.width - 16px;
+            text: root.hint != "" ? root.hint : "Choose what to keep: a rectangle, a window or a whole screen.";
+            color: white;
+            wrap: word-wrap;
+            font-size: 12px;
+        }
+    }
+
+    // Delay's choices.
+    if root.delay-open: Rectangle {
+        x: root.bar-x + bar.preferred-width / 2 - 140px;
+        y: root.heading == "" ? 60px : 86px;
+        width: 140px;
+        height: 3 * 32px + 8px;
+        background: #202024f8;
+        border-radius: 6px;
+        VerticalLayout {
+            padding: 4px;
+            for d in [3, 5, 10]: Rectangle {
+                height: 32px;
+                border-radius: 4px;
+                background: dct.has-hover ? #ffffff20 : transparent;
+                Text { x: 10px; text: d + " seconds"; color: white; vertical-alignment: center; }
+                dct := TouchArea { clicked => { root.delay-open = false; root.wait(d); } }
+            }
+        }
+    }
+
+    // The first-use walk-through (Tips): a callout pointing at the bar.
+    if root.walk-through && root.tips && !root.color-mode: Rectangle {
+        x: root.bar-x - 210px;
+        y: root.heading == "" ? 120px : 146px;
+        width: 420px;
+        height: tipcol.preferred-height;
+        // The callout's pointer, up to the bar.
+        Path { x: parent.width / 2 - 8px; y: -8px; width: 16px; height: 9px; commands: "M 0 9 L 8 0 L 16 9 Z"; fill: #2a2a30; stroke: Palette.accent-background; stroke-width: 1px; }
+        Rectangle {
+            background: #2a2a30;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.accent-background;
+        }
+        tipcol := VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text {
+                color: white;
+                font-weight: 600;
+                text: root.tip-step == 0 ? "Choose an area" : root.tip-step == 1 ? "Catch a menu with Delay" : root.tip-step == 2 ? "Pointer and Taskbar" : "After a snip";
+            }
+            Text {
+                color: #ffffffd8;
+                wrap: word-wrap;
+                text: root.tip-step == 0 ? "The screen is frozen as it was: draw a rectangle, or click a window or a whole screen. Nothing closes while you choose."
+                    : root.tip-step == 1 ? "To catch an open menu or a tooltip: choose a delay, open the menu while the screen is live, and wait. The screen freezes when the countdown ends."
+                    : root.tip-step == 2 ? "Pointer puts the mouse pointer in the picture. Taskbar keeps or leaves out the taskbar, its menus and notifications."
+                    : "The picture is copied, ready to paste, and saved in Pictures\\Screenshots. Click its notification to mark it up. Turn these tips off with Tips on the bar.";
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Rectangle {
+                    width: nl.preferred-width + 24px;
+                    height: 30px;
+                    border-radius: 4px;
+                    background: nt.has-hover ? Palette.accent-background.brighter(20%) : Palette.accent-background;
+                    nl := Text { text: root.tip-step < 3 ? "Next" : "Got it"; color: white; vertical-alignment: center; horizontal-alignment: center; }
+                    nt := TouchArea { clicked => { if (root.tip-step < 3) { root.tip-step += 1; } else { root.walk-through-done(); } } }
+                }
+            }
+        }
+    }
+}
+
+// The countdown of a delayed snip: drawn over the live screen, taking no
+// input (the person is opening a menu meanwhile) and never in the picture.
+export component SnipCountdown inherits Window {
+    in property <int> seconds;
+    default-font-family: "Selawik";
+    background: transparent;
+    width: 340px;
+    height: 96px;
+    Rectangle {
+        border-radius: 12px;
+        background: #202024e0;
+        border-width: 2px;
+        border-color: Palette.accent-background;
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 12px;
+            Text { text: root.seconds; font-size: 44px; color: white; vertical-alignment: center; width: 48px; horizontal-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                Text { text: "Freezing in " + root.seconds + "…"; color: white; font-size: 15px; font-weight: 600; }
+                Text { text: "Open your menu now; then choose the area."; color: #ffffffd0; font-size: 13px; wrap: word-wrap; }
+            }
+        }
+    }
+}

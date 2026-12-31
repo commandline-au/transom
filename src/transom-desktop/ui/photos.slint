@@ -1,0 +1,326 @@
+// Photos: Transom's picture viewer, with light editing (rotate, flip,
+// crop, resize, save a copy), as Windows' Photos.
+
+import { Button, LineEdit, CheckBox, Palette } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs } from "common.slint";
+
+component PhotoTool inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> on;
+    callback clicked();
+    height: 32px;
+    min-width: label.preferred-width + 20px;
+    border-radius: 4px;
+    background: !root.enabled ? transparent : root.on ? Palette.selection-background.transparentize(0.6) : t.pressed ? Palette.alternate-background.darker(0.1) : t.has-hover ? Palette.alternate-background : transparent;
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Palette.foreground : Palette.foreground.transparentize(0.6);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked() }
+    }
+}
+
+export component PhotosWindow inherits Window {
+    in property <image> picture;
+    in property <bool> has-picture;
+    // The picture's size in pixels, and the zoom: 0 fits the window.
+    in property <int> picture-width;
+    in property <int> picture-height;
+    in-out property <float> zoom: 0;
+    in property <string> heading: "Photos";
+    // "3 of 12 · 1920 × 1080 · 2.4 MB" (and "· edited").
+    in property <string> info;
+    in property <bool> modified;
+    in property <bool> showing-full;
+    // Cropping: a box over the picture (fractions of its size), and the
+    // ratio kept: 0 free, 1 1:1, 2 4:3, 3 16:9.
+    in-out property <bool> cropping;
+    in-out property <float> crop-x: 0.1;
+    in-out property <float> crop-y: 0.1;
+    in-out property <float> crop-w: 0.8;
+    in-out property <float> crop-h: 0.8;
+    in-out property <int> crop-ratio;
+    // Resizing: the sizes typed, and whether the shape is kept.
+    in-out property <bool> resizing;
+    in-out property <string> resize-w;
+    in-out property <string> resize-h;
+    in-out property <bool> keep-ratio: true;
+    // A question or a message (buttons as given).
+    in property <string> dialog-title;
+    in property <string> dialog-text;
+    in property <[string]> dialog-buttons;
+
+    callback previous();
+    callback next();
+    callback rotate(int);
+    callback flip(bool);
+    callback crop-start();
+    callback crop-apply();
+    callback crop-ratio-changed(int);
+    callback resize-start();
+    callback resize-width-typed(string);
+    callback resize-height-typed(string);
+    callback resize-apply();
+    callback save();
+    callback save-copy();
+    callback delete();
+    callback set-background();
+    callback mark-up();
+    callback open-file();
+    callback toggle-full-screen();
+    callback dialog-answer(int);
+    callback key(string, bool, bool) -> bool;
+
+    title: root.modified ? "*" + root.heading + " - Photos" : root.heading + " - Photos";
+    preferred-width: 1000px;
+    preferred-height: 620px;
+    min-width: 520px;
+    min-height: 360px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.dialog-title != "") { return reject; }
+            if (root.resizing) { return reject; }
+            if (root.key(e.text, e.modifiers.control, e.modifiers.shift)) { return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            // The commands (hidden in full screen).
+            if !root.showing-full: Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 2px;
+                    alignment: start;
+                    PhotoTool { text: "Open"; clicked => { root.open-file() } }
+                    Rectangle { width: 8px; }
+                    PhotoTool { text: "‹"; enabled: root.has-picture && !root.cropping; clicked => { root.previous() } }
+                    PhotoTool { text: "›"; enabled: root.has-picture && !root.cropping; clicked => { root.next() } }
+                    Rectangle { width: 8px; }
+                    PhotoTool { text: "−"; enabled: root.has-picture; clicked => { root.zoom = (root.zoom == 0 ? 1.0 : root.zoom) / 1.25; } }
+                    PhotoTool { text: root.zoom == 0 ? "Fit" : round(root.zoom * 100) + "%"; enabled: root.has-picture; clicked => { root.zoom = root.zoom == 0 ? 1.0 : 0; } }
+                    PhotoTool { text: "+"; enabled: root.has-picture; clicked => { root.zoom = (root.zoom == 0 ? 1.0 : root.zoom) * 1.25; } }
+                    Rectangle { width: 8px; }
+                    PhotoTool { text: "Rotate left"; enabled: root.has-picture && !root.cropping; clicked => { root.rotate(-1) } }
+                    PhotoTool { text: "Rotate right"; enabled: root.has-picture && !root.cropping; clicked => { root.rotate(1) } }
+                    PhotoTool { text: "Flip"; enabled: root.has-picture && !root.cropping; clicked => { root.flip(true) } }
+                    PhotoTool { text: "Crop"; enabled: root.has-picture; on: root.cropping; clicked => { root.crop-start() } }
+                    PhotoTool { text: "Resize"; enabled: root.has-picture && !root.cropping; clicked => { root.resize-start() } }
+                    PhotoTool { text: "Mark up"; enabled: root.has-picture && !root.cropping; clicked => { root.mark-up() } }
+                    Rectangle { width: 8px; }
+                    PhotoTool { text: "Save"; enabled: root.has-picture && root.modified; clicked => { root.save() } }
+                    PhotoTool { text: "Save a copy"; enabled: root.has-picture; clicked => { root.save-copy() } }
+                    PhotoTool { text: "Delete"; enabled: root.has-picture && !root.cropping; clicked => { root.delete() } }
+                    PhotoTool { text: "Set as background"; enabled: root.has-picture && !root.cropping; clicked => { root.set-background() } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+            }
+
+            // The picture.
+            area := Rectangle {
+                background: root.showing-full ? #000000 : Palette.alternate-background;
+                clip: true;
+                // Its size on screen: fitted (never enlarged) or zoomed.
+                property <float> fit: min(1.0, min(self.width / max(1px, root.picture-width * 1px), self.height / max(1px, root.picture-height * 1px)));
+                property <float> scale: root.zoom == 0 ? self.fit : root.zoom;
+                property <length> shown-w: root.picture-width * 1px * self.scale;
+                property <length> shown-h: root.picture-height * 1px * self.scale;
+                if !root.has-picture: Text {
+                    text: "Open a picture (PNG, JPEG, GIF, BMP or WebP).";
+                    color: Palette.foreground.transparentize(0.4);
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                flick := Flickable {
+                    content-width: max(parent.width, area.shown-w);
+                    content-height: max(parent.height, area.shown-h);
+                    img := Image {
+                        x: (parent.content-width - self.width) / 2;
+                        y: (parent.content-height - self.height) / 2;
+                        width: area.shown-w;
+                        height: area.shown-h;
+                        source: root.picture;
+                        image-fit: fill;
+                    }
+                    // The crop box, dragged by its middle or its corners.
+                    if root.cropping: Rectangle {
+                        x: img.x;
+                        y: img.y;
+                        width: img.width;
+                        height: img.height;
+                        // Shade outside the box.
+                        Rectangle { x: 0; y: 0; width: parent.width; height: root.crop-y * parent.height; background: #00000080; }
+                        Rectangle { x: 0; y: (root.crop-y + root.crop-h) * parent.height; width: parent.width; height: parent.height - self.y; background: #00000080; }
+                        Rectangle { x: 0; y: root.crop-y * parent.height; width: root.crop-x * parent.width; height: root.crop-h * parent.height; background: #00000080; }
+                        Rectangle { x: (root.crop-x + root.crop-w) * parent.width; y: root.crop-y * parent.height; width: parent.width - self.x; height: root.crop-h * parent.height; background: #00000080; }
+                        box := Rectangle {
+                            x: root.crop-x * parent.width;
+                            y: root.crop-y * parent.height;
+                            width: root.crop-w * parent.width;
+                            height: root.crop-h * parent.height;
+                            border-width: 2px;
+                            border-color: #ffffff;
+                            // Where the pointer is over the picture, as fractions.
+                            move := TouchArea {
+                                property <float> ox;
+                                property <float> oy;
+                                property <float> px: (self.absolute-position.x + self.mouse-x - img.absolute-position.x) / img.width;
+                                property <float> py: (self.absolute-position.y + self.mouse-y - img.absolute-position.y) / img.height;
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.down) { self.ox = self.px - root.crop-x; self.oy = self.py - root.crop-y; }
+                                }
+                                moved => {
+                                    root.crop-x = max(0, min(1 - root.crop-w, self.px - self.ox));
+                                    root.crop-y = max(0, min(1 - root.crop-h, self.py - self.oy));
+                                }
+                            }
+                            // The bottom-right corner sizes it (the ratio kept, if one is chosen).
+                            Rectangle {
+                                x: parent.width - 10px;
+                                y: parent.height - 10px;
+                                width: 16px;
+                                height: 16px;
+                                background: #ffffff;
+                                border-radius: 3px;
+                                corner := TouchArea {
+                                    property <float> px: (self.absolute-position.x + self.mouse-x - img.absolute-position.x) / img.width;
+                                    property <float> py: (self.absolute-position.y + self.mouse-y - img.absolute-position.y) / img.height;
+                                    moved => {
+                                        root.crop-w = max(0.05, min(1 - root.crop-x, self.px - root.crop-x));
+                                        root.crop-h = max(0.05, min(1 - root.crop-y, self.py - root.crop-y));
+                                        root.crop-ratio-changed(root.crop-ratio);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Previous and next at the sides, as Photos has them.
+                if root.has-picture && !root.cropping: TouchArea {
+                    x: 0;
+                    width: 60px;
+                    clicked => { root.previous() }
+                }
+                if root.has-picture && !root.cropping: TouchArea {
+                    x: parent.width - 60px;
+                    width: 60px;
+                    clicked => { root.next() }
+                }
+                TouchArea {
+                    x: 60px;
+                    width: parent.width - 120px;
+                    double-clicked => { root.toggle-full-screen() }
+                    scroll-event(e) => {
+                        if (e.modifiers.control) {
+                            root.zoom = (root.zoom == 0 ? area.fit : root.zoom) * (e.delta-y > 0 ? 1.25 : 0.8);
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+
+            // Cropping's bar: the ratio, then Apply or Cancel.
+            if root.cropping: Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    alignment: start;
+                    Text { text: "Crop:"; vertical-alignment: center; }
+                    PhotoTool { text: "Free"; on: root.crop-ratio == 0; clicked => { root.crop-ratio = 0; root.crop-ratio-changed(0); } }
+                    PhotoTool { text: "1:1"; on: root.crop-ratio == 1; clicked => { root.crop-ratio = 1; root.crop-ratio-changed(1); } }
+                    PhotoTool { text: "4:3"; on: root.crop-ratio == 2; clicked => { root.crop-ratio = 2; root.crop-ratio-changed(2); } }
+                    PhotoTool { text: "16:9"; on: root.crop-ratio == 3; clicked => { root.crop-ratio = 3; root.crop-ratio-changed(3); } }
+                    Rectangle { width: 16px; }
+                    PhotoTool { text: "Apply"; clicked => { root.crop-apply() } }
+                    PhotoTool { text: "Cancel"; clicked => { root.cropping = false; } }
+                }
+            }
+
+            // The status line.
+            if !root.showing-full: Rectangle {
+                height: 26px;
+                Text { x: 12px; text: root.info; vertical-alignment: center; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+            }
+        }
+    }
+
+    // Resize: width and height, in pixels or per cent ("50%").
+    if root.resizing: Rectangle {
+        background: #00000060;
+        TouchArea { }
+        Rectangle {
+            width: 360px;
+            height: rz.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            rz := VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                Text { text: "Resize"; font-size: 18px; font-weight: 600; }
+                Text { text: "In pixels, or a percentage such as 50%."; wrap: word-wrap; color: Palette.foreground.transparentize(0.3); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Width"; vertical-alignment: center; width: 60px; }
+                    LineEdit { text <=> root.resize-w; edited(t) => { root.resize-width-typed(t) } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Height"; vertical-alignment: center; width: 60px; }
+                    LineEdit { text <=> root.resize-h; edited(t) => { root.resize-height-typed(t) } }
+                }
+                CheckBox { text: "Keep its proportions"; checked <=> root.keep-ratio; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Resize"; primary: true; clicked => { root.resize-apply() } }
+                    Button { text: "Cancel"; clicked => { root.resizing = false; } }
+                }
+            }
+        }
+    }
+
+    // A question or a message.
+    if root.dialog-title != "": Rectangle {
+        background: #00000060;
+        TouchArea { }
+        Rectangle {
+            width: 400px;
+            height: dl.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            dl := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: root.dialog-title; font-size: 18px; font-weight: 600; wrap: word-wrap; }
+                if root.dialog-text != "": Text { text: root.dialog-text; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    for b[i] in root.dialog-buttons: Button {
+                        text: b;
+                        primary: i == 0;
+                        clicked => { root.dialog-answer(i) }
+                    }
+                }
+            }
+        }
+    }
+}

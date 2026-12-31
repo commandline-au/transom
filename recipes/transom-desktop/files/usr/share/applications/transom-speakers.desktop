@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Speakers
+Comment=Sonos speakers: rooms, what plays, the queue, favourites and volume
+Exec=transom-speakers
+Icon=transom-speakers
+Categories=AudioVideo;Audio;Player;
+Keywords=sonos;speakers;music;queue;volume;rooms;

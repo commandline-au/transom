@@ -1,0 +1,171 @@
+// Software: one place to get, update and remove programs (design 5.6):
+// Flatpak apps (Flathub and other repositories) and Windows programs
+// (bottles).
+
+import { Button, CheckBox, LineEdit, ListView, Palette } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs, Blocker } from "common.slint";
+
+export struct SwApp {
+    name: string,
+    // The line under the name: what it is, its version.
+    detail: string,
+    // Who has it: "For everyone", "Just you", or the repository.
+    scope: string,
+    // The button: "Install", "Remove", "Update"; empty for none.
+    action: string,
+    busy: bool,
+    // An installed Flatpak app: whether it may open your drives (1), may
+    // not (0); -1 for other rows.
+    drives: int,
+}
+
+component Page inherits Rectangle {
+    in property <string> text;
+    in property <string> glyph;
+    in property <bool> current;
+    in property <bool> compact;
+    callback clicked();
+    height: 40px;
+    border-radius: 4px;
+    background: current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 10px;
+        Glyph { d: root.glyph; y: (parent.height - self.height) / 2; }
+        if !root.compact: Text { text: root.text; vertical-alignment: center; }
+    }
+    if root.current: Rectangle { x: 2px; width: 3px; height: 16px; border-radius: 1.5px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+export component SoftwareWindow inherits Window {
+    in-out property <int> tab;
+    in property <[SwApp]> apps;
+    in property <string> summary;
+    in property <string> message;
+    in-out property <string> query;
+    callback page(int);
+    callback search(string);
+    callback act(int);
+    callback drives(int, bool);
+    callback refresh();
+    callback update-all();
+    callback install-windows();
+    callback dismiss();
+
+    title: "Software";
+    preferred-width: 900px;
+    preferred-height: 600px;
+    min-width: 560px;
+    min-height: 360px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    // Set when the width changes, not bound to it: the layout's own size
+    // depends on it, so a binding would loop.
+    property <bool> compact;
+    init => { root.compact = root.width < 760px; }
+    changed width => { root.compact = root.width < 760px; }
+
+    HorizontalLayout {
+        Rectangle {
+            width: root.compact ? 56px : 190px;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                Page { compact: root.compact; text: "Get apps"; glyph: Glyphs.apps; current: root.tab == 0; clicked => { root.page(0) } }
+                Page { compact: root.compact; text: "Installed"; glyph: Glyphs.pin; current: root.tab == 1; clicked => { root.page(1) } }
+                Page { compact: root.compact; text: "Updates"; glyph: Glyphs.restart; current: root.tab == 2; clicked => { root.page(2) } }
+            }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                Text {
+                    text: root.tab == 0 ? "Get apps" : root.tab == 1 ? "Installed" : "Updates";
+                    font-size: 20px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle { }
+                if root.tab == 0: search := LineEdit {
+                    width: 260px;
+                    placeholder-text: "Search for apps";
+                    text <=> root.query;
+                    accepted(t) => { root.search(t) }
+                    init => { self.focus(); }
+                }
+                if root.tab == 0: Button { text: "Refresh the list"; clicked => { root.refresh() } }
+                if root.tab == 1: Button { text: "Install a Windows program…"; clicked => { root.install-windows() } }
+                if root.tab == 2: Button { text: "Check again"; clicked => { root.page(2) } }
+                if root.tab == 2: Button { text: "Update all"; primary: true; enabled: root.apps.length > 0; clicked => { root.update-all() } }
+            }
+
+            ListView {
+                for a[i] in root.apps: Rectangle {
+                    height: 52px;
+                    background: t.has-hover ? Palette.alternate-background : transparent;
+                    t := TouchArea { }
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: a.name; font-weight: 600; overflow: elide; }
+                            Text { text: a.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                        }
+                        if a.drives >= 0: CheckBox {
+                            text: "Drives";
+                            checked: a.drives == 1;
+                            enabled: !a.busy;
+                            y: (parent.height - self.height) / 2;
+                            toggled => { root.drives(i, self.checked) }
+                        }
+                        Text { text: a.scope; width: 120px; vertical-alignment: center; color: Palette.foreground.transparentize(0.25); overflow: elide; }
+                        if a.action != "": Button {
+                            text: a.busy ? "Working…" : a.action;
+                            enabled: !a.busy;
+                            width: 100px;
+                            height: 32px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.act(i) }
+                        }
+                    }
+                }
+            }
+
+            Text { text: root.summary; font-size: 12px; color: Palette.foreground.transparentize(0.35); wrap: word-wrap; }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 440px;
+            height: msg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            msg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Software"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss() } }
+                }
+            }
+        }
+    }
+}

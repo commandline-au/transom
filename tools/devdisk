@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# devdisk: a throwaway data disk (out/dev.img, labelled TRANSOM-DATA) holding
+# the latest hand-compiled desktop programs (from tools/tb dev ... cargo
+# build), so a VM can try them without rebuilding recipes and the ISO.
+# In the VM they are in /data/dev; tests run them from there.
+#
+#   tools/devdisk [extra files to copy into /data/dev]...
+set -euo pipefail
+WORK="${TRANSOM_WORK:-$HOME/transom-work}"
+D="$WORK/debug/devdisk"
+rm -rf "$D"
+mkdir -p "$D/dev"
+for f in "$WORK/target-comp/release/transom-compositor" "$WORK/target-dev/release/transom-desktop" "$WORK/target/release/wl-colour" "$WORK/target/release/x11-colour" "$@"; do
+    [ -e "$f" ] && cp "$f" "$D/dev/"
+done
+# The desktop programs are one binary started by these names.
+for p in shell notepad explorer terminal taskmgr notify; do ln -sf transom-desktop "$D/dev/transom-$p"; done
+docker run --rm -v "$WORK":/work transom-build bash -c 'rm -f /work/out/dev.img && mke2fs -q -t ext4 -L TRANSOM-DATA -E root_owner=0:0 -d /work/debug/devdisk /work/out/dev.img 192M'
+echo "out/dev.img: $(ls "$D/dev" | tr '\n' ' ')"

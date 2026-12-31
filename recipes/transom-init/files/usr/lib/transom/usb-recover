@@ -1,0 +1,22 @@
+#!/bin/sh
+# usb-recover: after the start-up device scan, a USB controller (PCI class 0c03) left without a driver is reset and
+# probed again, up to three times. The HP desktop's TI TUSB73x0 sometimes isn't reset by a restart (the chip stays
+# powered): "xHCI HW did not halt", "Host halt failed, -110", and its ports, keyboard and mouse included, are dead
+# until it is reset (docs/hardware.md).
+for dev in /sys/bus/pci/devices/*; do
+    case "$(cat "$dev/class" 2>/dev/null)" in 0x0c03*) ;; *) continue ;; esac
+    [ -e "$dev/driver" ] && continue
+    name=${dev##*/}
+    for try in 1 2 3; do
+        echo "usb-recover: the USB controller $name has no driver; resetting it and probing again ($try)"
+        [ -e "$dev/reset" ] && echo 1 > "$dev/reset" 2>/dev/null
+        echo 1 > "$dev/remove" 2>/dev/null
+        sleep 1
+        echo 1 > /sys/bus/pci/rescan
+        sleep 2
+        dev=/sys/bus/pci/devices/$name
+        if [ -e "$dev/driver" ]; then echo "usb-recover: $name works now"; break; fi
+    done
+    [ -e "$dev/driver" ] || echo "usb-recover: $name still has no driver: switch the computer off fully (unplugged for 30 seconds) and on again"
+done
+exit 0

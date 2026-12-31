@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Standard and scientific calculations
+Exec=transom-calculator
+Icon=transom-calculator
+Categories=Utility;Calculator;
+Keywords=calc;calculator;maths;math;sum;

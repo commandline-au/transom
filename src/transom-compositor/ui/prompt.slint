@@ -1,0 +1,99 @@
+// The secure prompt (design 3.3): the compositor's own, over a dimmed
+// screen. While it shows no program can draw over it or see the keyboard.
+
+import { LineEdit, Button, Palette } from "std-widgets.slint";
+
+export component PromptScreen inherits Window {
+    // "live" (confirm only), "self" (your password), "admin" (an administrator's name and password).
+    in property <string> kind: "self";
+    in property <string> what;
+    in property <string> question: "Do you want to allow this change?";
+    in property <string> program;
+    in property <string> user;
+    in property <string> message;
+    in property <bool> busy;
+    in property <bool> dark;
+    in-out property <string> admin-name;
+    in-out property <string> password;
+    callback approve();
+    callback refuse();
+
+    default-font-family: "Selawik";
+    default-font-size: 14px;
+    background: transparent;
+
+    property <color> card: root.dark ? #252528 : #f9f9f9;
+    property <color> text: root.dark ? #ffffff : #1a1a1a;
+    property <color> dim: root.dark ? #ffffffa0 : #00000099;
+
+    Rectangle { background: #00000090; }
+
+    // Gives the view the keyboard; the compositor calls it once the view is
+    // sized and showing.
+    public function take-keys() {
+        if (root.kind == "self") { pw.focus(); } else if (root.kind == "admin") { name.focus(); } else { scope.focus(); }
+    }
+
+    forward-focus: scope;
+    scope := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.refuse(); return accept; }
+            if (e.text == Key.Return && root.kind == "live") { root.approve(); return accept; }
+            reject
+        }
+        Rectangle {
+            width: 480px;
+            height: layout.preferred-height;
+            background: root.card;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: #00000040;
+            clip: true;
+            layout := VerticalLayout {
+                Rectangle {
+                    height: 44px;
+                    background: Palette.accent-background;   // the person's accent (it was always Sienna)
+                    Text { x: 20px; text: "Transom: authorisation"; color: white; vertical-alignment: center; }
+                }
+                VerticalLayout {
+                    padding: 20px;
+                    spacing: 10px;
+                    Text { text: root.question; font-size: 20px; font-weight: 600; color: root.text; wrap: word-wrap; }
+                    Text { text: root.what; color: root.text; wrap: word-wrap; }
+                    Text { text: "Asked by: " + root.program; color: root.dim; font-size: 12px; wrap: word-wrap; }
+                    if root.kind == "live": Text { text: "Live session: no password is needed."; color: root.dim; }
+                    if root.kind == "self": Text { text: "Enter the password for " + root.user + "."; color: root.text; }
+                    if root.kind == "admin": Text { text: "This needs an administrator. Enter an administrator's name and password."; color: root.text; wrap: word-wrap; }
+                    name := LineEdit {
+                        visible: root.kind == "admin";
+                        height: root.kind == "admin" ? 32px : 0;
+                        placeholder-text: "Administrator's name";
+                        text <=> root.admin-name;
+                        enabled: !root.busy;
+                    }
+                    pw := LineEdit {
+                        visible: root.kind != "live";
+                        height: root.kind != "live" ? 32px : 0;
+                        input-type: InputType.password;
+                        placeholder-text: "Password";
+                        text <=> root.password;
+                        enabled: !root.busy;
+                        accepted => { root.approve() }
+                    }
+                    if root.message != "" || root.busy: Text { text: root.busy ? "Checking..." : root.message; color: root.busy ? root.dim : #c42b1c; wrap: word-wrap; }
+                }
+                Rectangle {
+                    height: 64px;
+                    background: root.dark ? #1c1c1e : #f0f0f0;
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        alignment: end;
+                        Button { text: "Yes"; primary: true; width: 110px; enabled: !root.busy; clicked => { root.approve() } }
+                        Button { text: "No"; width: 110px; enabled: !root.busy; clicked => { root.refuse() } }
+                    }
+                }
+            }
+        }
+    }
+}

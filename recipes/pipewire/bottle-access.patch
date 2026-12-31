@@ -1,0 +1,141 @@
+Transom: pipewire-pulse addresses for sandboxes (bottles, docs/bottles.md).
+
+1. A client's own property list (SET_CLIENT_NAME, UPDATE_CLIENT_PROPLIST)
+   may no longer set pipewire.access*, pipewire.client.access*,
+   pipewire.sec.* or pipewire.snap.* properties. pipewire-pulse sets the
+   client's access itself when it connects (the address's client.access,
+   or "flatpak" after its Flatpak check), and the PipeWire daemon's access
+   module trusts pipewire.client.access from pipewire-pulse's connection;
+   upstream, a client could replace it in its property list ("unrestricted")
+   and so leave the restricted address's limits.
+2. A per-address option, allow-module-loading = false: clients that
+   connected on that address can't load or unload modules (the global
+   pulse.allow-module-loading applies to every address). Modules run in
+   pipewire-pulse, outside the sandbox: module-rtp-send or a tunnel would
+   reach the network from a bottle without network access.
+
+diff -ru a/src/modules/module-protocol-pulse/pulse-server.c b/src/modules/module-protocol-pulse/pulse-server.c
+--- a/src/modules/module-protocol-pulse/pulse-server.c	2026-12-03 21:30:22.884657080 +1100
++++ b/src/modules/module-protocol-pulse/pulse-server.c	2026-12-03 21:30:50.123961157 +1100
+@@ -1030,6 +1030,35 @@
+ 	.object_data_timeout = manager_object_data_timeout,
+ };
+ 
++/* Transom: keys a client's own property list may not set. pipewire-pulse
++ * sets them itself when the client connects (its access, from the
++ * address's client.access or a Flatpak check), and the PipeWire daemon
++ * trusts them from this connection: a client naming its own access could
++ * otherwise leave a restricted address's limits. */
++static bool client_key_protected(const char *key)
++{
++	return spa_strstartswith(key, "pipewire.access") ||
++		spa_strstartswith(key, "pipewire.client.access") ||
++		spa_strstartswith(key, "pipewire.sec.") ||
++		spa_strstartswith(key, "pipewire.snap.");
++}
++
++static int client_merge_props(struct client *client, struct pw_properties *from)
++{
++	const struct spa_dict_item *it;
++	int changed = 0;
++
++	spa_dict_for_each(it, &from->dict) {
++		if (client_key_protected(it->key)) {
++			pw_log_warn("[%s] ignored client property %s",
++					client->name ? client->name : "", it->key);
++			continue;
++		}
++		changed += pw_properties_set(client->props, it->key, it->value);
++	}
++	return changed;
++}
++
+ static int do_set_client_name(struct client *client, uint32_t command, uint32_t tag, struct message *m)
+ {
+ 	struct impl *impl = client->impl;
+@@ -1045,10 +1074,14 @@
+ 			changed += pw_properties_set(client->props,
+ 					PW_KEY_APP_NAME, name);
+ 	} else {
++		spa_autoptr(pw_properties) props = pw_properties_new(NULL, NULL);
++		if (props == NULL)
++			return -errno;
+ 		if (message_get(m,
+-				TAG_PROPLIST, client->props,
++				TAG_PROPLIST, props,
+ 				TAG_INVALID) < 0)
+ 			return -EPROTO;
++		client_merge_props(client, props);
+ 		changed++;
+ 	}
+ 
+@@ -3283,7 +3316,7 @@
+ 		if (pw_stream_update_properties(stream->stream, &props->dict) > 0)
+ 			stream_update_tag_param(stream);
+ 	} else {
+-		if (pw_properties_update(client->props, &props->dict) > 0) {
++		if (client_merge_props(client, props) > 0) {
+ 			client_update_quirks(client);
+ 			client->name = pw_properties_get(client->props, PW_KEY_APP_NAME);
+ 			pw_core_update_properties(client->core, &client->props->dict);
+@@ -5110,7 +5143,8 @@
+ 	struct pending_module *pm;
+ 	int r;
+ 
+-	if (!impl->defs.allow_module_loading)
++	if (!impl->defs.allow_module_loading ||
++	    (client->server != NULL && client->server->no_module_loading))
+ 		return -EACCES;
+ 
+ 	if (message_get(m,
+@@ -5158,7 +5192,8 @@
+ 	struct module *module;
+ 	uint32_t module_index;
+ 
+-	if (!impl->defs.allow_module_loading)
++	if (!impl->defs.allow_module_loading ||
++	    (client->server != NULL && client->server->no_module_loading))
+ 		return -EACCES;
+ 
+ 	if (message_get(m,
+diff -ru a/src/modules/module-protocol-pulse/server.c b/src/modules/module-protocol-pulse/server.c
+--- a/src/modules/module-protocol-pulse/server.c	2026-12-03 21:30:22.884563352 +1100
++++ b/src/modules/module-protocol-pulse/server.c	2026-12-03 21:30:50.123430281 +1100
+@@ -1020,6 +1020,7 @@
+ 		char key[128], client_access[64] = { 0 };
+ 		struct sockaddr_storage addrs[2];
+ 		int i, max_clients = MAX_CLIENTS, listen_backlog = LISTEN_BACKLOG, n_addr;
++		bool allow_module_loading = true;
+ 
+ 		if (spa_json_is_object(v, len)) {
+ 			spa_json_enter(&it[0], &it[1]);
+@@ -1032,6 +1033,8 @@
+ 					spa_json_parse_int(v, len, &listen_backlog);
+ 				} else if (spa_streq(key, "client.access")) {
+ 					spa_json_parse_stringn(v, len, client_access, sizeof(client_access));
++				} else if (spa_streq(key, "allow-module-loading")) {
++					spa_json_parse_bool(v, len, &allow_module_loading);
+ 				}
+ 			}
+ 		} else {
+@@ -1059,6 +1062,7 @@
+ 			server->max_clients = max_clients;
+ 			server->listen_backlog = listen_backlog;
+ 			memcpy(server->client_access, client_access, sizeof(client_access));
++			server->no_module_loading = !allow_module_loading;
+ 
+ 			res = server_start(server, addr);
+ 			if (res < 0) {
+diff -ru a/src/modules/module-protocol-pulse/server.h b/src/modules/module-protocol-pulse/server.h
+--- a/src/modules/module-protocol-pulse/server.h	2026-12-03 21:30:22.884511563 +1100
++++ b/src/modules/module-protocol-pulse/server.h	2026-12-03 21:30:50.123277463 +1100
+@@ -28,6 +28,9 @@
+ 	uint32_t max_clients;
+ 	uint32_t listen_backlog;
+ 	char client_access[64];
++	/* Transom: clients on this address may not load or unload modules
++	 * (address option allow-module-loading = false). */
++	unsigned int no_module_loading:1;
+ 
+ 	uint32_t n_clients;
+ 	uint32_t wait_clients;

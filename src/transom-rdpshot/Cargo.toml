@@ -1,0 +1,17 @@
+[package]
+name = "transom-rdpshot"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# A test tool for the host side (tests/vm/remote-desktop.ini): connects to
+# Transom's remote desktop like an RDP client and describes the picture.
+[dependencies]
+anyhow = "1"
+ironrdp = { version = "0.17", features = ["connector", "session", "graphics", "pdu"] }
+ironrdp-blocking = "0.10"
+sspi = "0.21"
+tokio-rustls = "0.26"
+x509-cert = "0.2"
+png = "0.17"

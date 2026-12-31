@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Scan
+Comment=Scan pages from a scanner on the network or USB, to PDF or pictures
+Exec=transom-scan
+Icon=transom-scan
+Categories=Graphics;Scanning;
+Keywords=scanner;scanning;document;feeder;pdf;airscan;escl;

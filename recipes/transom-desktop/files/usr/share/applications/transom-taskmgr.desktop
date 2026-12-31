@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=See and end running programs, and how busy the computer is
+Exec=transom-taskmgr
+Icon=transom-taskmgr
+Categories=System;Monitor;
+Keywords=processes;tasks;performance;services;startup;

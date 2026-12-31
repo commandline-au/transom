@@ -1,0 +1,148 @@
+// Calculator (R15): Standard and Scientific, as Windows' Calculator.
+
+import { Palette } from "std-widgets.slint";
+import { Fonts } from "common.slint";
+
+export struct CalcKey {
+    label: string,
+    // What calc.rs gets (empty: no button there).
+    key: string,
+    // 0 a function or operator, 1 a digit, 2 =, 3 empty, 4 memory.
+    kind: int,
+}
+
+export struct CalcRow {
+    keys: [CalcKey],
+}
+
+component Key inherits Rectangle {
+    in property <string> label;
+    in property <int> kind;
+    in property <bool> enabled: true;
+    callback clicked();
+    border-radius: 4px;
+    background: !root.enabled ? transparent
+        : root.kind == 2 ? (t.pressed ? Palette.accent-background.darker(0.2) : t.has-hover ? Palette.accent-background.brighter(0.1) : Palette.accent-background)
+        : root.kind == 3 ? transparent
+        : root.kind == 4 ? (t.pressed ? Palette.alternate-background.darker(0.1) : t.has-hover ? Palette.alternate-background : transparent)
+        : root.kind == 1 ? (t.pressed ? Palette.alternate-background.darker(0.1) : t.has-hover ? Palette.control-background.brighter(0.1) : Palette.control-background)
+        : (t.pressed ? Palette.alternate-background.darker(0.1) : t.has-hover ? Palette.control-background : Palette.alternate-background);
+    border-width: root.kind >= 3 ? 0 : 1px;
+    border-color: Palette.border.transparentize(0.5);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked() }
+    Text {
+        text: root.label;
+        font-size: root.kind == 1 ? 18px : 15px;
+        font-weight: root.kind == 1 ? 600 : 400;
+        color: !root.enabled ? Palette.foreground.transparentize(0.6) : root.kind == 2 ? Palette.accent-foreground : Palette.foreground;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        enabled: root.enabled && root.kind != 3;
+        clicked => { root.clicked() }
+    }
+}
+
+component Mode inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+    height: 30px;
+    width: label.preferred-width + 20px;
+    border-radius: 4px;
+    background: root.current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked() }
+    label := Text { text: root.text; vertical-alignment: center; horizontal-alignment: center; font-weight: root.current ? 600 : 400; }
+    if root.current: Rectangle { y: parent.height - 3px; x: 10px; width: parent.width - 20px; height: 2px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+export component CalculatorWindow inherits Window {
+    in property <string> display: "0";
+    in property <string> expression;
+    in property <bool> has-memory;
+    in property <bool> scientific;
+    in property <[CalcRow]> rows;
+    callback pressed(string);
+    // A key typed: its text and whether Ctrl was held; true when used.
+    callback typed(string, bool) -> bool;
+    callback set-mode(bool);
+
+    title: "Calculator";
+    preferred-width: root.scientific ? 420px : 330px;
+    preferred-height: root.scientific ? 620px : 520px;
+    min-width: 300px;
+    min-height: 440px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+    // The keyboard goes to the keys' handler whenever the window has it
+    // (an init focus() alone didn't stick).
+    forward-focus: fs;
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            // Alt+1 Standard, Alt+2 Scientific, as Windows' Calculator.
+            if (e.modifiers.alt && e.text == "1") { root.set-mode(false); return accept; }
+            if (e.modifiers.alt && e.text == "2") { root.set-mode(true); return accept; }
+            if (root.typed(e.text, e.modifiers.control)) { return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 4px;
+                height: 34px;
+                Mode { text: "Standard"; current: !root.scientific; clicked => { root.set-mode(false); fs.focus(); } }
+                Mode { text: "Scientific"; current: root.scientific; clicked => { root.set-mode(true); fs.focus(); } }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            Text {
+                text: root.expression;
+                height: 22px;
+                horizontal-alignment: right;
+                overflow: elide;
+                color: Palette.foreground.transparentize(0.4);
+                accessible-role: text;
+                accessible-label: "Expression " + root.expression;
+            }
+            Text {
+                text: root.display;
+                height: 60px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                font-size: root.display.character-count > 18 ? 22px : root.display.character-count > 12 ? 30px : 40px;
+                font-weight: 600;
+                overflow: elide;
+                accessible-role: text;
+                accessible-label: "Display is " + root.display;
+            }
+            HorizontalLayout {
+                spacing: 2px;
+                height: 30px;
+                Key { label: "MC"; kind: 4; enabled: root.has-memory; clicked => { root.pressed("MC"); fs.focus(); } }
+                Key { label: "MR"; kind: 4; enabled: root.has-memory; clicked => { root.pressed("MR"); fs.focus(); } }
+                Key { label: "M+"; kind: 4; clicked => { root.pressed("M+"); fs.focus(); } }
+                Key { label: "M−"; kind: 4; clicked => { root.pressed("M-"); fs.focus(); } }
+                Key { label: "MS"; kind: 4; clicked => { root.pressed("MS"); fs.focus(); } }
+            }
+            for row in root.rows: HorizontalLayout {
+                spacing: 2px;
+                vertical-stretch: 1;
+                for k in row.keys: Key {
+                    label: k.label;
+                    kind: k.kind;
+                    clicked => { root.pressed(k.key); fs.focus(); }
+                }
+            }
+        }
+    }
+
+    init => { fs.focus(); }
+}

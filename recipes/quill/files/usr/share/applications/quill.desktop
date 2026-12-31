@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Quill
+Comment=Transom's scripting language: run Quill scripts (.qll)
+Exec=quill %f
+Icon=quill
+Categories=Development;
+MimeType=text/x-quill;
+Keywords=script;qll;wsh;automation;

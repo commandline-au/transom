@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Permission test</title></head>
+<body style="margin:0;background:#4080a0">
+<!-- What the Permissions API says about the camera and microphone, as
+     calling sites (Meet, Teams) look before they ask: served by
+     media-server.py. The title, which Jalousie writes to its test log:
+       PERM before cam=STATE mic=STATE        on load
+       PERM after cam=STATE mic=STATE gum=ok  after getUserMedia (?gum=1)
+     STATE is granted, denied, prompt or error:NAME. -->
+<script>
+"use strict";
+const q = new URLSearchParams(location.search);
+async function state(name) {
+    try { return (await navigator.permissions.query({ name })).state; }
+    catch (e) { return "error:" + e.name; }
+}
+async function both() {
+    return "cam=" + await state("camera") + " mic=" + await state("microphone");
+}
+(async () => {
+    document.title = "PERM before " + await both();
+    if (q.get("gum") !== "1") return;
+    let gum;
+    try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        gum = "ok";
+        s.getTracks().forEach((t) => t.stop());
+    } catch (e) { gum = e.name; }
+    await new Promise((r) => setTimeout(r, 500));
+    document.title = "PERM after " + await both() + " gum=" + gum;
+})();
+</script></body></html>

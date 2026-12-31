@@ -1,0 +1,10 @@
+# Transom's test environment: the build environment (Dockerfile) and what
+# only tests need, kept out of the build environment so recipes never see
+# it (Samba's own build picked up libbsd from it). tools/tb test runs here.
+#
+# A Samba Active Directory domain controller for the domain tests
+# (tests/ad/start-dc.sh, tests/vm/domain-*.ini): run inside a test's own
+# container, where the VM reaches it through QEMU's user network.
+FROM transom-build
+RUN pacman -S --noconfirm --needed samba python-markdown python-dnspython \
+ && pacman -Scc --noconfirm

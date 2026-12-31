@@ -1,0 +1,42 @@
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -6746,15 +6746,31 @@
+     case SPI_GETHIGHCONTRAST:
+     {
+         HIGHCONTRASTW *high_contrast = ptr;
+-	WARN("SPI_GETHIGHCONTRAST not fully implemented\n");
+-	if (high_contrast && high_contrast->cbSize == sizeof(HIGHCONTRASTW))
+-	{
+-	    /* Indicate that no high contrast feature available */
+-	    high_contrast->dwFlags = 0;
+-	    high_contrast->lpszDefaultScheme = NULL;
++        if (high_contrast && high_contrast->cbSize == sizeof(HIGHCONTRASTW))
++        {
++            /* Transom: the flags Windows keeps in HKCU\Control Panel\Accessibility\HighContrast
++             * (a decimal string; Transom's bottles write it from its high contrast setting),
++             * so programs see high contrast as on Windows. The scheme's name isn't given. */
++            char buffer[offsetof(KEY_VALUE_PARTIAL_INFORMATION, Data[32 * sizeof(WCHAR)])];
++            KEY_VALUE_PARTIAL_INFORMATION *value = (void *)buffer;
++            DWORD flags = 0;
++            HKEY hkey;
++
++            if ((hkey = reg_open_hkcu_key( "Control Panel\\Accessibility\\HighContrast" )))
++            {
++                if (query_reg_ascii_value( hkey, "Flags", value, sizeof(buffer) ) && value->Type == REG_SZ)
++                {
++                    const WCHAR *p = (const WCHAR *)value->Data;
++                    DWORD n = value->DataLength / sizeof(WCHAR);
++                    for (; n && *p >= '0' && *p <= '9'; p++, n--) flags = flags * 10 + (*p - '0');
++                }
++                NtClose( hkey );
++            }
++            high_contrast->dwFlags = flags;
++            high_contrast->lpszDefaultScheme = NULL;
+             ret = TRUE;
+-	}
+-	break;
++        }
++        break;
+     }
+ 
+     WINE_SPI_FIXME(SPI_SETHIGHCONTRAST);

@@ -1,0 +1,31 @@
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -36,6 +36,7 @@
+ #include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <sys/mman.h>
++#include <sys/statvfs.h>
+ #include <sys/ioctl.h>
+ #ifdef HAVE_SYS_SYSINFO_H
+ # include <sys/sysinfo.h>
+@@ -3282,6 +3283,20 @@
+     /* map the header */
+ 
+     fstat( fd, &st );
++
++    /* Transom (R13, limited accounts): a program on a file system mounted
++     * noexec isn't run, as the kernel refuses a Linux program there (the
++     * reading fallbacks below would otherwise run it: removable media and
++     * noexec mounts are read into memory). */
++    {
++        struct statvfs vfs;
++        if (!fstatvfs( fd, &vfs ) && (vfs.f_flag & ST_NOEXEC))
++        {
++            WARN_(module)( "%s is on a file system where programs may not run\n", debugstr_us(nt_name) );
++            return STATUS_ACCESS_DISABLED_BY_POLICY_PATH;
++        }
++    }
++
+     header_size = min( image_info->header_size, st.st_size );
+     header_map_size = min( image_info->header_map_size, ROUND_SIZE( 0, st.st_size, host_page_mask ));
+     if ((status = map_pe_header( view->base, header_size, header_map_size, fd, &removable )))

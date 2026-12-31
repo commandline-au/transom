@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Software
+Comment=Get, update and remove apps and Windows programs
+Exec=transom-software
+Icon=transom-software
+Categories=System;PackageManager;
+Keywords=apps;install;flatpak;flathub;store;programs;update;uninstall;

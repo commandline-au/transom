@@ -1,0 +1,5 @@
+# A device tagged 'uaccess' that appears while a desktop session runs on the
+# console is given to that session's user (see 70-transom-uaccess.rules).
+ACTION=="remove", GOTO="transom_uaccess_late_end"
+TAG=="uaccess", ENV{MAJOR}!="", RUN+="/usr/lib/transom/transom-uaccess $devnode"
+LABEL="transom_uaccess_late_end"

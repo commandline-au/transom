@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# yubikey-make release|spare: opens the Windows window that makes a
+# YubiKey's release keys (docs/updates.md, Making the keys). The PIN, PUK and
+# management key are typed there, into Yubico's ykman. The keys' public
+# halves and attestations come back to $TRANSOM_WORK/yubikey-in/NAME-SERIAL.
+set -euo pipefail
+name="${1:-}"
+case "$name" in release|spare) ;; *) echo "usage: tools/yubikey-make release|spare" >&2; exit 2 ;; esac
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+into="${TRANSOM_WORK:-$HOME/transom-work}/yubikey-in"
+mkdir -p "$into"
+cd /mnt/c
+cmd.exe /c start "Transom: YubiKey keys" powershell.exe -NoProfile -NoLogo -ExecutionPolicy Bypass \
+  -File "$(wslpath -w "$here/yubikey/make-keys.ps1")" -Name "$name" -Folder "$(wslpath -w "$into")"
+echo "The window is open on Windows: follow it there."

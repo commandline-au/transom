@@ -1,0 +1,15 @@
+--- a/dix/events.c
++++ b/dix/events.c
+@@ -4220,7 +4220,11 @@
+         DeliverDeviceEvents(window, event, NullGrab, NullWindow, keybd);
+         return;
+     }
+-    if ((focus == window) || IsParent(focus, window)) {
++    /* Transom: keys go to the focused window, not to a window inside it
++     * that the pointer happens to rest on (as on Windows). A program's
++     * embedded window (a web page in a Quill window) under the pointer
++     * took the keys meant for the window around it, and dropped them. */
++    if (focus == window) {
+         if (DeliverDeviceEvents(window, event, NullGrab, focus, keybd))
+             return;
+     }

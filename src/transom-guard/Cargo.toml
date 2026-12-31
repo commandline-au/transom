@@ -1,0 +1,11 @@
+[package]
+name = "transom-guard"
+description = "Transom's ransomware tripwire and File history (docs/security.md)"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-config = { path = "../transom-config" }

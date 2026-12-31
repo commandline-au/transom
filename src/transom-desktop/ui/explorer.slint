@@ -1,0 +1,736 @@
+// File Explorer, in the manner of Windows 11's.
+
+import { Button, LineEdit, ScrollView, ListView, Palette, CheckBox, ProgressIndicator } from "std-widgets.slint";
+import { Fonts, Icons, Glyph, Glyphs, Blocker, Tip } from "common.slint";
+
+export struct NavItem {
+    name: string,
+    icon: image,
+    location: string,
+    indent: int,
+    // The tree: whether it has folders inside (an arrow), and if they show.
+    expandable: bool,
+    expanded: bool,
+}
+
+export struct FileRow {
+    name: string,
+    kind: string,
+    modified: string,
+    size: string,
+    icon: image,
+    selected: bool,
+    // This PC: a drive's space, 0..1, and its text.
+    used: float,
+    space: string,
+    cut: bool,
+}
+
+// A line of the Properties sheet: a label and its value (a swatch of
+// `colour` before the label when `swatch` is set: the space ring's key).
+export struct PropLine {
+    label: string,
+    value: string,
+    swatch: int,
+}
+
+export struct Choice {
+    text: string,
+    enabled: bool,
+    separator: bool,
+}
+
+component ToolButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: text == "" ? 36px : row.preferred-width + 20px;
+    height: 32px;
+    border-radius: 4px;
+    background: !enabled ? transparent : t.pressed ? #00000014 : t.has-hover ? #0000000c : transparent;
+    opacity: enabled ? 1 : 0.4;
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        Glyph { d: root.glyph; y: (parent.height - self.height) / 2; }
+        if root.text != "": Text { text: root.text; vertical-alignment: center; }
+    }
+    t := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked() }
+    }
+}
+
+component Header inherits Rectangle {
+    in property <string> text;
+    in property <int> column;
+    in property <int> sort-column;
+    in property <bool> descending;
+    callback clicked();
+    height: 30px;
+    background: t.has-hover ? Palette.alternate-background : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 4px;
+        Text { text: root.text; vertical-alignment: center; color: Palette.foreground.transparentize(0.25); font-size: 12px; overflow: elide; }
+        if root.column == root.sort-column: Text { text: root.descending ? "▾" : "▴"; vertical-alignment: center; font-size: 10px; }
+    }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+// A file's row (or icon): selects, opens, opens its menu, and starts a drag
+// once the pointer has moved a few pixels with the button held. A
+// A press on a selected item (plain or Ctrl, not Shift) changes the selection
+// only on release without a drag, as on Windows: a drag carries the whole
+// selection (a plain press made it that one item at once: the Dell M4700).
+// On release, a plain click selects only that item; Ctrl+click unselects it.
+component ItemTouch inherits TouchArea {
+    in property <bool> selected;
+    in property <bool> dragging;
+    callback select(bool, bool);
+    callback menu(length, length);
+    callback open();
+    callback drag-start();
+    callback drag-move(length, length, bool, bool);
+    callback drag-end();
+    property <bool> defer;
+    property <bool> defer-ctrl;
+    property <bool> armed;
+    pointer-event(e) => {
+        if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
+            self.defer = self.selected && !e.modifiers.shift;
+            self.defer-ctrl = e.modifiers.control;
+            self.armed = true;
+            if (!self.defer) { root.select(e.modifiers.control, e.modifiers.shift); }
+        }
+        if (e.kind == PointerEventKind.move && self.pressed && self.armed && !root.dragging) {
+            if (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                self.armed = false;
+                self.defer = false;
+                root.drag-start();
+            }
+        }
+        if (e.kind == PointerEventKind.move && root.dragging) {
+            root.drag-move(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, e.modifiers.control, e.modifiers.shift);
+        }
+        if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left) {
+            if (root.dragging) {
+                root.drag-end();
+            } else if (self.defer) {
+                root.select(self.defer-ctrl, false);
+            }
+            self.defer = false;
+            self.armed = false;
+        }
+        if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right && !root.dragging) {
+            root.menu(self.mouse-x + self.absolute-position.x, self.mouse-y + self.absolute-position.y);
+        }
+    }
+    double-clicked => { root.open() }
+}
+
+export component ExplorerWindow inherits Window {
+    in property <[NavItem]> nav;
+    in property <[FileRow]> rows;
+    in-out property <string> location;
+    in-out property <string> search;
+    in property <string> status;
+    // The tip shown the first time a zip opens as a folder (R14).
+    in-out property <bool> show-archive-tip;
+    callback archive-tip-done(bool);
+    in property <bool> can-back;
+    in property <bool> can-forward;
+    in property <bool> can-up;
+    in property <bool> can-paste;
+    in property <bool> has-selection;
+    in property <bool> in-bin;
+    // Inside an archive (R14): read-only, so nothing that changes files.
+    in property <bool> in-archive;
+    in property <bool> this-pc;
+    // No Terminal button for a limited account (R13).
+    in property <bool> no-terminal;
+    in property <bool> icons-view;
+    in property <bool> show-hidden;
+    in property <int> sort-column;
+    in property <bool> descending;
+    in property <string> heading: "File Explorer";
+    // Renaming: the row being renamed (-1 for none) and the new name.
+    in-out property <int> renaming: -1;
+    in-out property <string> rename-text;
+    // A context menu and dialogs.
+    in property <[Choice]> menu;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    in property <bool> menu-open;
+    in property <string> dialog-title;
+    in property <string> dialog-text;
+    in property <[string]> dialog-buttons;
+    // A dialog asking for a secret (a BitLocker drive's password or
+    // recovery key), typed into dialog-input.
+    in property <bool> dialog-secret;
+    // A plain text field instead (R14: Extract all's folder, a network
+    // share's user name), its hint.
+    in property <bool> dialog-plain;
+    in property <string> dialog-hint;
+    in-out property <string> dialog-input;
+    in property <float> progress: -1;
+    // The Properties sheet: its icon and name, label/value lines and, for a
+    // drive, a ring of used space (path data on a 100 x 100 grid; empty for
+    // none) with its key lines beside it.
+    in property <[PropLine]> properties;
+    in property <image> prop-icon;
+    in property <string> prop-name;
+    in property <string> prop-ring;
+    in property <[PropLine]> prop-key;
+
+    callback navigate(string);
+    callback back();
+    callback forward();
+    callback up();
+    callback refresh();
+    callback search-changed(string);
+    callback row-clicked(int, bool, bool);
+    callback row-opened(int);
+    callback row-menu(int, length, length);
+    callback background-menu(length, length);
+    callback menu-chosen(int);
+    callback menu-closed();
+    callback command(string);
+    callback sort-by(int);
+    callback rename-done(bool);
+    callback dialog-answer(int);
+    callback nav-toggle(int);
+    callback nav-menu(int, length, length);
+    callback key(string, bool, bool) -> bool;
+    // Dragging files (within this window): onto a folder in the list or in
+    // the navigation pane, or the Recycle Bin. File Explorer sets the label
+    // ("3 items") and the hint ("Copy to SEAGATE (H:)", empty where they
+    // can't go) as the pointer moves.
+    in-out property <bool> dragging;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in-out property <bool> drag-ctrl;
+    in-out property <bool> drag-shift;
+    in-out property <int> drag-row: -1;
+    in-out property <int> drag-nav: -1;
+    in property <string> drag-label;
+    in property <string> drag-hint;
+    // Over the list itself (a drop from another window there goes into
+    // the folder shown).
+    out property <bool> drag-files: root.dragging
+        && root.drag-x >= files.absolute-position.x && root.drag-x < files.absolute-position.x + files.width
+        && root.drag-y >= files.absolute-position.y && root.drag-y < files.absolute-position.y + files.height;
+    callback drag-begin() -> bool;
+    callback drag-moved();
+    callback drag-drop();
+
+    title: root.heading;
+    preferred-width: 1000px;
+    preferred-height: 620px;
+    min-width: 480px;
+    min-height: 320px;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    background: Palette.background;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.dragging && e.text == Key.Escape) {
+                root.dragging = false;
+                return accept;
+            }
+            if (root.dragging && (e.text == Key.Control || e.text == Key.Shift)) {
+                root.drag-ctrl = e.text == Key.Control;
+                root.drag-shift = e.text == Key.Shift;
+                root.drag-moved();
+                return accept;
+            }
+            if (root.renaming >= 0) { return reject; }
+            if (root.key(e.text, e.modifiers.control, e.modifiers.shift)) { return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            // Address bar.
+            HorizontalLayout {
+                padding: 6px;
+                spacing: 4px;
+                height: 44px;
+                ToolButton { glyph: Glyphs.chevron-left; enabled: root.can-back; clicked => { root.back() } }
+                ToolButton { glyph: Glyphs.chevron-right; enabled: root.can-forward; clicked => { root.forward() } }
+                ToolButton { glyph: Glyphs.chevron-up; enabled: root.can-up; clicked => { root.up() } }
+                ToolButton { glyph: Glyphs.restart; clicked => { root.refresh() } }
+                LineEdit {
+                    horizontal-stretch: 3;
+                    text: root.location;
+                    accepted(t) => { root.navigate(t); keys.focus(); }
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    placeholder-text: "Search";
+                    text <=> root.search;
+                    edited(t) => { root.search-changed(t) }
+                }
+            }
+            // Command bar.
+            Rectangle {
+                height: 44px;
+                border-width: 0;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 2px;
+                    alignment: start;
+                    if !root.in-bin && !root.this-pc: ToolButton { glyph: Glyphs.new-folder; text: "New folder"; enabled: !root.in-archive; clicked => { root.command("new-folder") } }
+                    if !root.in-bin: ToolButton { glyph: Glyphs.cut; text: "Cut"; enabled: root.has-selection && !root.in-archive; clicked => { root.command("cut") } }
+                    if !root.in-bin: ToolButton { glyph: Glyphs.copy; text: "Copy"; enabled: root.has-selection; clicked => { root.command("copy") } }
+                    if !root.in-bin && !root.this-pc: ToolButton { glyph: Glyphs.paste; text: "Paste"; enabled: root.can-paste; clicked => { root.command("paste") } }
+                    if !root.in-bin && !root.this-pc: ToolButton { glyph: Glyphs.rename; text: "Rename"; enabled: root.has-selection && !root.in-archive; clicked => { root.command("rename") } }
+                    if !root.this-pc: ToolButton { glyph: Glyphs.bin; text: "Delete"; enabled: root.has-selection && !root.in-archive; clicked => { root.command("delete") } }
+                    if root.in-bin: ToolButton { glyph: Glyphs.restart; text: "Restore"; enabled: root.has-selection; clicked => { root.command("restore") } }
+                    if root.in-bin: ToolButton { glyph: Glyphs.bin; text: "Empty Recycle Bin"; clicked => { root.command("empty-bin") } }
+                    Rectangle { width: 12px; }
+                    ToolButton { glyph: root.icons-view ? Glyphs.align : Glyphs.apps; text: root.icons-view ? "Details" : "Large icons"; clicked => { root.command("view") } }
+                    ToolButton { glyph: Glyphs.eye; text: root.show-hidden ? "Hide hidden" : "Show hidden"; clicked => { root.command("hidden") } }
+                    if !root.in-bin && !root.this-pc && !root.no-terminal && !root.in-archive: ToolButton { glyph: Glyphs.prompt; text: "Terminal"; clicked => { root.command("terminal") } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+            }
+
+            HorizontalLayout {
+                // Navigation pane.
+                navpane := Rectangle {
+                    width: 220px;
+                    ListView {
+                        for n[i] in root.nav: Rectangle {
+                            property <bool> drag-over: root.dragging
+                                && root.drag-x >= self.absolute-position.x && root.drag-x < self.absolute-position.x + self.width
+                                && root.drag-y >= self.absolute-position.y && root.drag-y < self.absolute-position.y + self.height
+                                && root.drag-y >= navpane.absolute-position.y && root.drag-y < navpane.absolute-position.y + navpane.height;
+                            changed drag-over => {
+                                if (self.drag-over) { root.drag-nav = i; } else if (root.drag-nav == i) { root.drag-nav = -1; }
+                                root.drag-moved();
+                            }
+                            height: 32px;
+                            border-radius: 4px;
+                            background: self.drag-over && root.drag-hint != "" ? Palette.selection-background.transparentize(0.5) : n.location == root.location ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+                            t := TouchArea {
+                                clicked => { root.navigate(n.location); keys.focus(); }
+                                pointer-event(e) => {
+                                    if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                                        root.nav-menu(i, self.mouse-x + self.absolute-position.x, self.mouse-y + self.absolute-position.y);
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 4px + n.indent * 14px;
+                                spacing: 4px;
+                                // The arrow opens the folder in the tree without going there.
+                                Rectangle {
+                                    width: 18px;
+                                    if n.expandable: Glyph {
+                                        d: n.expanded ? Glyphs.chevron-down : Glyphs.chevron-right;
+                                        colour: Palette.foreground.transparentize(at.has-hover ? 0 : 0.4);
+                                        width: 12px;
+                                        height: 12px;
+                                    }
+                                    at := TouchArea {
+                                        enabled: n.expandable;
+                                        clicked => { root.nav-toggle(i); }
+                                    }
+                                }
+                                Image { source: n.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; }
+                                Text { text: n.name; vertical-alignment: center; overflow: elide; }
+                            }
+                        }
+                    }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+                }
+
+                // The folder.
+                VerticalLayout {
+                    if root.show-archive-tip: Tip {
+                        title: "compressed folders";
+                        text: "A zip (or 7z, RAR, tar) file opens as a folder. Open files from it, copy them out, or right-click and choose Extract all. Files can't be added to it here: to make a zip, right-click files and choose Compress to ZIP file.";
+                        pointer-x: -1px;
+                        got-it => { root.show-archive-tip = false; root.archive-tip-done(false); }
+                        tips-off => { root.show-archive-tip = false; root.archive-tip-done(true); }
+                    }
+                    if !root.icons-view: HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Header { text: "Name"; column: 0; sort-column: root.sort-column; descending: root.descending; horizontal-stretch: 3; clicked => { root.sort-by(0) } }
+                        Header { text: root.this-pc ? "Free space" : root.in-bin ? "Original location" : "Date modified"; column: 1; sort-column: root.sort-column; descending: root.descending; width: 200px; clicked => { root.sort-by(1) } }
+                        Header { text: "Type"; column: 2; sort-column: root.sort-column; descending: root.descending; width: 140px; clicked => { root.sort-by(2) } }
+                        Header { text: root.this-pc ? "Total size" : "Size"; column: 3; sort-column: root.sort-column; descending: root.descending; width: 100px; clicked => { root.sort-by(3) } }
+                    }
+                    files := Rectangle {
+                        TouchArea {
+                            pointer-event(e) => {
+                                if (e.kind == PointerEventKind.up && e.button == PointerEventButton.right) {
+                                    root.background-menu(self.mouse-x + self.absolute-position.x, self.mouse-y + self.absolute-position.y);
+                                }
+                            }
+                            clicked => { root.row-clicked(-1, false, false); keys.focus(); }
+                        }
+                        if !root.icons-view: ListView {
+                            for r[i] in root.rows: Rectangle {
+                                property <bool> drag-over: root.dragging
+                                    && root.drag-x >= self.absolute-position.x && root.drag-x < self.absolute-position.x + self.width
+                                    && root.drag-y >= self.absolute-position.y && root.drag-y < self.absolute-position.y + self.height
+                                    && root.drag-x >= files.absolute-position.x && root.drag-x < files.absolute-position.x + files.width
+                                    && root.drag-y >= files.absolute-position.y && root.drag-y < files.absolute-position.y + files.height;
+                                changed drag-over => {
+                                    if (self.drag-over) { root.drag-row = i; } else if (root.drag-row == i) { root.drag-row = -1; }
+                                    root.drag-moved();
+                                }
+                                height: root.this-pc ? 52px : 32px;
+                                border-radius: 4px;
+                                background: self.drag-over && root.drag-hint != "" ? Palette.selection-background.transparentize(0.4) : r.selected ? Palette.selection-background.transparentize(0.65) : rt.has-hover ? Palette.alternate-background : transparent;
+                                HorizontalLayout {
+                                    padding-left: 16px;
+                                    padding-right: 8px;
+                                    spacing: 8px;
+                                    Image { source: r.icon; width: root.this-pc ? 32px : 18px; height: self.width; y: (parent.height - self.height) / 2; opacity: r.cut ? 0.5 : 1; }
+                                    if i != root.renaming: VerticalLayout {
+                                        horizontal-stretch: 3;
+                                        alignment: center;
+                                        Text { text: r.name; overflow: elide; }
+                                        if root.this-pc && r.used >= 0: ProgressIndicator { height: 6px; progress: r.used; }
+                                    }
+                                    if i == root.renaming: LineEdit {
+                                        horizontal-stretch: 3;
+                                        init => { self.focus(); self.select-all(); }
+                                        text <=> root.rename-text;
+                                        accepted => { root.rename-done(true); keys.focus(); }
+                                        key-pressed(e) => {
+                                            if (e.text == Key.Escape) { root.rename-done(false); keys.focus(); return accept; }
+                                            reject
+                                        }
+                                    }
+                                    Text { text: root.this-pc ? r.space : r.modified; width: 200px; vertical-alignment: center; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                                    Text { text: r.kind; width: 140px; vertical-alignment: center; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                                    Text { text: r.size; width: 100px; vertical-alignment: center; horizontal-alignment: right; color: Palette.foreground.transparentize(0.35); }
+                                }
+                                rt := ItemTouch {
+                                    selected: r.selected;
+                                    dragging: root.dragging;
+                                    select(ctrl, shift) => { root.row-clicked(i, ctrl, shift); keys.focus(); }
+                                    menu(x, y) => { root.row-menu(i, x, y); }
+                                    open => { root.row-opened(i); }
+                                    drag-start => {
+                                        if (root.drag-begin()) { root.dragging = true; }
+                                    }
+                                    drag-move(x, y, ctrl, shift) => {
+                                        root.drag-x = x;
+                                        root.drag-y = y;
+                                        root.drag-ctrl = ctrl;
+                                        root.drag-shift = shift;
+                                        root.drag-moved();
+                                    }
+                                    drag-end => {
+                                        root.drag-drop();
+                                        root.dragging = false;
+                                    }
+                                }
+                            }
+                        }
+                        if root.icons-view: ScrollView {
+                            property <int> per-row: max(1, floor((self.visible-width - 16px) / 112px));
+                            content-height: ceil(root.rows.length / per-row) * 120px + 16px;
+                            for r[i] in root.rows: Rectangle {
+                                x: 8px + mod(i, per-row) * 112px;
+                                y: 8px + floor(i / per-row) * 120px;
+                                width: 104px;
+                                height: 112px;
+                                border-radius: 4px;
+                                property <bool> drag-over: root.dragging
+                                    && root.drag-x >= self.absolute-position.x && root.drag-x < self.absolute-position.x + self.width
+                                    && root.drag-y >= self.absolute-position.y && root.drag-y < self.absolute-position.y + self.height
+                                    && root.drag-x >= files.absolute-position.x && root.drag-x < files.absolute-position.x + files.width
+                                    && root.drag-y >= files.absolute-position.y && root.drag-y < files.absolute-position.y + files.height;
+                                changed drag-over => {
+                                    if (self.drag-over) { root.drag-row = i; } else if (root.drag-row == i) { root.drag-row = -1; }
+                                    root.drag-moved();
+                                }
+                                background: self.drag-over && root.drag-hint != "" ? Palette.selection-background.transparentize(0.4) : r.selected ? Palette.selection-background.transparentize(0.65) : it.has-hover ? Palette.alternate-background : transparent;
+                                VerticalLayout {
+                                    padding: 6px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Image { source: r.icon; width: 56px; height: 56px; opacity: r.cut ? 0.5 : 1; }
+                                    }
+                                    Text { text: r.name; horizontal-alignment: center; wrap: word-wrap; overflow: elide; font-size: 12px; }
+                                }
+                                it := ItemTouch {
+                                    selected: r.selected;
+                                    dragging: root.dragging;
+                                    select(ctrl, shift) => { root.row-clicked(i, ctrl, shift); keys.focus(); }
+                                    menu(x, y) => { root.row-menu(i, x, y); }
+                                    open => { root.row-opened(i); }
+                                    drag-start => {
+                                        if (root.drag-begin()) { root.dragging = true; }
+                                    }
+                                    drag-move(x, y, ctrl, shift) => {
+                                        root.drag-x = x;
+                                        root.drag-y = y;
+                                        root.drag-ctrl = ctrl;
+                                        root.drag-shift = shift;
+                                        root.drag-moved();
+                                    }
+                                    drag-end => {
+                                        root.drag-drop();
+                                        root.dragging = false;
+                                    }
+                                }
+                            }
+                        }
+                        if root.rows.length == 0: Text {
+                            y: 40px;
+                            text: root.search != "" ? "No items match your search." : "This folder is empty.";
+                            color: Palette.foreground.transparentize(0.5);
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Status bar.
+            Rectangle {
+                height: 28px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 12px;
+                    Text { text: root.status; vertical-alignment: center; font-size: 12px; horizontal-stretch: 1; }
+                    if root.progress >= 0: ProgressIndicator { width: 160px; height: 6px; y: (parent.height - self.height) / 2; progress: root.progress; }
+                }
+            }
+        }
+    }
+
+    // What is being dragged, and where it would go, beside the pointer.
+    if root.dragging: Rectangle {
+        x: min(root.drag-x + 14px, root.width - self.width - 4px);
+        y: min(root.drag-y + 18px, root.height - self.height - 4px);
+        width: ghost.preferred-width;
+        height: ghost.preferred-height;
+        background: Palette.background;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Palette.border;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #00000040;
+        ghost := VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            padding-top: 6px;
+            padding-bottom: 6px;
+            spacing: 2px;
+            Text { text: root.drag-label; font-weight: 600; }
+            if root.drag-hint != "": Text { text: root.drag-hint; color: Palette.accent-background; }
+        }
+    }
+
+    // A right-click menu.
+    if root.menu-open: Rectangle {
+        TouchArea { clicked => { root.menu-closed() } }
+        Rectangle {
+            x: min(root.menu-x, root.width - 228px);
+            y: min(root.menu-y, root.height - self.height - 8px);
+            width: 220px;
+            height: menu-col.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000040;
+            menu-col := VerticalLayout {
+                padding: 4px;
+                for c[i] in root.menu: Rectangle {
+                    height: c.separator ? 9px : 32px;
+                    border-radius: 4px;
+                    background: !c.separator && c.enabled && mt.has-hover ? Palette.alternate-background : transparent;
+                    if c.separator: Rectangle { height: 1px; background: Palette.border; }
+                    if !c.separator: Text { x: 12px; text: c.text; vertical-alignment: center; color: c.enabled ? Palette.foreground : Palette.foreground.transparentize(0.6); }
+                    mt := TouchArea { enabled: !c.separator && c.enabled; clicked => { root.menu-chosen(i) } }
+                }
+            }
+        }
+    }
+
+    // A question (delete, replace ...) or the Properties sheet.
+    if root.dialog-title != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 440px;
+            height: dlg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000050;
+            dlg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: root.dialog-title; font-size: 18px; font-weight: 600; wrap: word-wrap; }
+                if root.dialog-text != "": Text { text: root.dialog-text; wrap: word-wrap; }
+                if root.dialog-plain: LineEdit {
+                    text <=> root.dialog-input;
+                    placeholder-text: root.dialog-hint;
+                    init => { self.focus(); }
+                    accepted => { root.dialog-answer(0) }
+                }
+                if root.dialog-secret: LineEdit {
+                    input-type: password;
+                    text <=> root.dialog-input;
+                    placeholder-text: "Password or recovery key";
+                    init => { self.focus(); }
+                    accepted => { root.dialog-answer(0) }
+                }
+                if root.prop-name != "": HorizontalLayout {
+                    spacing: 12px;
+                    Image { source: root.prop-icon; width: 40px; height: 40px; }
+                    Text { text: root.prop-name; vertical-alignment: center; wrap: word-wrap; font-weight: 600; }
+                }
+                if root.properties.length > 0: Rectangle { height: 1px; background: Palette.border; }
+                if root.properties.length > 0: GridLayout {
+                    spacing-horizontal: 16px;
+                    spacing-vertical: 6px;
+                    for l[i] in root.properties: Text {
+                        row: i;
+                        col: 0;
+                        text: l.label;
+                        color: Palette.foreground.transparentize(0.35);
+                    }
+                    for l[i] in root.properties: Text {
+                        row: i;
+                        col: 1;
+                        text: l.value;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if root.prop-ring != "": Rectangle { height: 1px; background: Palette.border; }
+                if root.prop-ring != "": HorizontalLayout {
+                    spacing: 20px;
+                    Rectangle {
+                        width: 112px;
+                        height: 112px;
+                        // Free space: the whole ring; used space over it, from the top, clockwise.
+                        Path {
+                            commands: "M 50 5 A 45 45 0 1 1 50 95 A 45 45 0 1 1 50 5";
+                            stroke: Palette.foreground.transparentize(0.82);
+                            stroke-width: 18px;
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        Path {
+                            commands: root.prop-ring;
+                            stroke: Palette.accent-background;
+                            stroke-width: 18px;
+                            viewbox-width: 100;
+                            viewbox-height: 100;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        for k in root.prop-key: HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 12px;
+                                height: 12px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 2px;
+                                background: k.swatch == 1 ? Palette.accent-background : k.swatch == 2 ? Palette.foreground.transparentize(0.82) : transparent;
+                            }
+                            Text { text: k.label; width: 80px; color: Palette.foreground.transparentize(0.35); }
+                            Text { text: k.value; wrap: word-wrap; horizontal-stretch: 1; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    for b[i] in root.dialog-buttons: Button {
+                        text: b;
+                        primary: i == 0;
+                        clicked => { root.dialog-answer(i) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A copy or move in progress, in a window of its own as Windows shows it:
+// it goes on when File Explorer's window is closed, and several can run at
+// once. Closing it cancels, as Cancel does.
+export component CopyWindow inherits Window {
+    // "Copying 3 items to H:\Backup".
+    in property <string> heading;
+    // While counting: what has been found; then the file being copied.
+    in property <string> detail;
+    // 0..1; below 0 while counting.
+    in property <float> progress: -1;
+    // "42% complete".
+    in property <string> percent;
+    // "83.2 GB of 180 GB, 51.2 MB/s, about 32 minutes left".
+    in property <string> stats;
+    // Finished with problems: what went wrong.
+    in property <string> problems;
+    in property <bool> finished;
+    in property <bool> cancelling;
+    callback cancel();
+    callback ok();
+
+    title: root.finished ? "Copy finished" : root.percent != "" ? root.percent : "Copying";
+    preferred-width: 480px;
+    min-width: 400px;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    background: Palette.background;
+    forward-focus: copy-keys;
+
+    copy-keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape && !root.finished) { root.cancel(); return accept; }
+            if ((e.text == Key.Return || e.text == Key.Escape) && root.finished) { root.ok(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            Text { text: root.heading; font-size: 16px; font-weight: 600; wrap: word-wrap; }
+            if !root.finished: Text { text: root.cancelling ? "Cancelling ..." : root.percent; font-size: 22px; }
+            if !root.finished: ProgressIndicator { height: 8px; progress: max(root.progress, 0); indeterminate: root.progress < 0; }
+            if !root.finished: Text { text: root.stats; color: Palette.foreground.transparentize(0.25); wrap: word-wrap; }
+            if !root.finished: Text { text: root.detail; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+            // The list scrolls inside the window, so OK is always in view
+            // (a long list once grew past the window's size, hiding OK).
+            if root.finished: ScrollView {
+                vertical-stretch: 1;
+                min-height: 80px;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, problem-text.preferred-height);
+                problem-text := Text { width: parent.visible-width - 4px; text: root.problems; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                if !root.finished: Button { text: "Cancel"; enabled: !root.cancelling; clicked => { root.cancel() } }
+                if root.finished: Button { text: "OK"; primary: true; clicked => { root.ok() } }
+            }
+        }
+    }
+}

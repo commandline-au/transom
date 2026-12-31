@@ -1,0 +1,11 @@
+#!/usr/bin/bash
+# The sshd service: makes the server's host keys on first use (kept in
+# /config/ssh, so they survive restarts when there is a data disk), then runs
+# sshd with the settings generated from system.ini.
+set -e
+mkdir -p -m 700 /config/ssh
+for type in ed25519 ecdsa rsa; do
+    key=/config/ssh/ssh_host_${type}_key
+    [ -e "$key" ] || /usr/bin/ssh-keygen -q -t "$type" -N '' -C "transom host key" -f "$key"
+done
+exec /usr/bin/sshd -D -e -f /run/transom/generated/sshd_config

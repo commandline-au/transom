@@ -1,0 +1,540 @@
+// Speakers (R16): Sonos speakers on the home network, from this computer:
+// the rooms and their groups, what plays, the queue, Sonos Favourites,
+// Sonos playlists and the music library, and each room's own volume.
+// speakers/mod.rs fills it and talks to the speakers (src/sonos.rs).
+
+import { Button, LineEdit, ListView, Palette, Slider, CheckBox } from "std-widgets.slint";
+import { Fonts } from "common.slint";
+
+// A group of rooms (one room, mostly).
+export struct RoomRow {
+    // "Family Room + Office".
+    name: string,
+    // What plays: "Test Track 1 · Stand-in Band", or "Nothing playing".
+    line: string,
+    playing: bool,
+}
+
+// A room in the Rooms and volume panel.
+export struct SpeakerRow {
+    room: string,
+    volume: int,
+    muted: bool,
+    // In the chosen group.
+    here: bool,
+    // The group's first room (it can't leave its own group here).
+    lead: bool,
+}
+
+// A line in the queue, Favourites, Playlists or the library.
+export struct EntryRow {
+    // The queue's track number.
+    number: string,
+    title: string,
+    detail: string,
+    // "track", "stream" (played at once, never queued), "folder" (opens),
+    // "shortcut" (a favourite only Sonos' app can open).
+    kind: string,
+    playable: bool,
+    opens: bool,
+    // What plays now (the queue).
+    current: bool,
+}
+
+// A line drawing on a 24 x 24 grid.
+component Glyph inherits Rectangle {
+    in property <string> d;
+    in property <color> colour: Palette.foreground;
+    in property <length> stroke: 1.8px;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        commands: root.d;
+        stroke: root.colour;
+        stroke-width: root.stroke;
+        viewbox-width: 24;
+        viewbox-height: 24;
+    }
+}
+
+component IconButton inherits Rectangle {
+    in property <string> d;
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <length> size: 36px;
+    in property <string> badge;
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: !root.enabled ? transparent : t.pressed ? Palette.border : t.has-hover ? Palette.alternate-background : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { if root.enabled { root.clicked() } }
+    Glyph {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size * 0.6;
+        height: root.size * 0.6;
+        d: root.d;
+        colour: root.on ? Palette.accent-background : Palette.foreground;
+    }
+    if root.badge != "": Text {
+        x: parent.width - 12px;
+        y: 2px;
+        text: root.badge;
+        font-size: 10px;
+        font-weight: 700;
+        color: Palette.accent-background;
+    }
+    t := TouchArea { enabled: root.enabled; clicked => { root.clicked() } }
+}
+
+component Dim inherits Text {
+    color: Palette.foreground.transparentize(0.35);
+    overflow: elide;
+}
+
+component RoomItem inherits Rectangle {
+    in property <RoomRow> r;
+    in property <bool> current;
+    in property <int> index;
+    in property <int> count;
+    callback clicked();
+    height: 54px;
+    border-radius: 6px;
+    background: root.current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: list-item;
+    accessible-label: root.r.name + ". " + root.r.line;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-item-index: root.index;
+    accessible-item-count: root.count;
+    accessible-action-default => { root.clicked() }
+    if root.current: Rectangle { x: 2px; y: 19px; width: 3px; height: 16px; border-radius: 1.5px; background: Palette.accent-background; }
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 10px;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.r.name; font-weight: 600; overflow: elide; }
+        Dim { text: (root.r.playing ? "▶ " : "") + root.r.line; font-size: 12px; }
+    }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+    width: label.preferred-width + 24px;
+    height: 32px;
+    border-radius: 4px;
+    background: t.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.clicked() }
+    label := Text { text: root.text; vertical-alignment: center; horizontal-alignment: center; font-weight: root.current ? 600 : 400; }
+    if root.current: Rectangle { y: parent.height - 3px; x: 8px; width: parent.width - 16px; height: 3px; border-radius: 1.5px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+component EntryItem inherits Rectangle {
+    in property <EntryRow> e;
+    in property <bool> chosen;
+    callback clicked();
+    callback double-clicked();
+    height: 44px;
+    background: root.chosen ? Palette.selection-background.transparentize(0.7) : t.has-hover ? Palette.alternate-background : transparent;
+    border-radius: 4px;
+    accessible-role: list-item;
+    accessible-label: root.e.title + (root.e.detail != "" ? ", " + root.e.detail : "") + (root.e.current ? ", playing now" : "");
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { root.clicked() }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        if root.e.number != "": Text {
+            width: 34px;
+            text: root.e.number;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: root.e.current ? Palette.accent-background : Palette.foreground.transparentize(0.4);
+            font-weight: root.e.current ? 700 : 400;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 1px;
+            horizontal-stretch: 1;
+            Text { text: root.e.title; overflow: elide; font-weight: root.e.current ? 700 : 400; color: root.e.current ? Palette.accent-background : Palette.foreground; }
+            if root.e.detail != "": Dim { text: root.e.detail; font-size: 12px; }
+        }
+        if root.e.opens: Text { width: 16px; text: "›"; font-size: 18px; vertical-alignment: center; horizontal-alignment: right; color: Palette.foreground.transparentize(0.4); }
+    }
+    t := TouchArea {
+        clicked => { root.clicked() }
+        double-clicked => { root.double-clicked() }
+    }
+}
+
+export component SpeakersWindow inherits Window {
+    // The groups; the chosen one (-1: none yet).
+    in property <[RoomRow]> rooms;
+    in property <int> room: -1;
+    callback choose-room(int);
+    callback look-again();
+    // "Looking for speakers…", or what went wrong last.
+    in property <string> status;
+
+    // What the chosen group plays.
+    in property <string> track-title;
+    in property <string> artist;
+    in property <string> album;
+    in property <image> cover;
+    in property <bool> has-cover;
+    in property <bool> playing;
+    in property <bool> shuffle;
+    // 0 off, 1 all, 2 the one track.
+    in property <int> repeat;
+    // Shuffle and repeat apply (it plays from the queue).
+    in property <bool> modes;
+    // Seconds; length 0: a stream, nothing to seek in.
+    in property <int> length;
+    in property <int> at;
+    in property <string> at-text;
+    in property <string> length-text;
+    // play, pause, next, previous, shuffle, repeat.
+    callback control(string);
+    callback seek(int);
+
+    // The group's volume (moved by the slider and from the speakers).
+    in-out property <float> volume;
+    in property <bool> muted;
+    callback volume-moved(float);
+    callback mute(bool);
+    in property <[SpeakerRow]> speakers;
+    in-out property <bool> rooms-open;
+    callback room-volume(int, float);
+    callback room-mute(int, bool);
+    callback room-here(int, bool);
+
+    // 0 Queue, 1 Favourites, 2 Playlists, 3 Library.
+    in property <int> tab;
+    callback choose-tab(int);
+    in property <[EntryRow]> entries;
+    // Where in the library (or in a playlist) the list is.
+    in property <string> where;
+    in property <bool> can-up;
+    callback up();
+    callback open(int);
+    in-out property <int> chosen: -1;
+    // play (the queue's), remove, now, next, end, replace, open.
+    callback act(int, string);
+    // Shown when the list is empty.
+    in property <string> empty;
+    in-out property <string> search;
+    callback search-changed(string);
+    callback clear-queue();
+    in-out property <bool> save-open;
+    in-out property <string> save-name;
+    callback save-queue(string);
+
+    title: "Speakers";
+    icon: @image-url("icons/speakers.svg");
+    preferred-width: 1000px;
+    preferred-height: 600px;
+    min-width: 760px;
+    min-height: 480px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    property <bool> have: root.room >= 0 && root.room < root.rooms.length;
+    property <EntryRow> pick: root.chosen >= 0 && root.chosen < root.entries.length ? root.entries[root.chosen] : { title: "" };
+
+    HorizontalLayout {
+        // ---- The rooms ----
+        Rectangle {
+            width: 250px;
+            background: Palette.alternate-background.transparentize(0.4);
+            accessible-role: list;
+            accessible-label: "Rooms";
+            VerticalLayout {
+                padding: 10px;
+                spacing: 2px;
+                alignment: start;
+                HorizontalLayout {
+                    padding-left: 6px;
+                    height: 40px;
+                    Text { text: "Rooms"; font-size: 20px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                    IconButton {
+                        y: 4px;
+                        size: 32px;
+                        d: "M 19 12 A 7 7 0 1 1 16.9 7 M 17 3 L 17 7.2 L 12.8 7.2";
+                        label: "Look for speakers again";
+                        clicked => { root.look-again() }
+                    }
+                }
+                for r[i] in root.rooms: RoomItem {
+                    r: r;
+                    index: i;
+                    count: root.rooms.length;
+                    current: i == root.room;
+                    clicked => { root.choose-room(i) }
+                }
+                if root.status != "": Dim {
+                    text: root.status;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    overflow: clip;
+                }
+            }
+        }
+
+        // ---- The chosen group ----
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            if !root.have: VerticalLayout {
+                alignment: center;
+                Text { text: root.rooms.length == 0 ? "Looking for Sonos speakers on this network…" : "Choose a room."; font-size: 16px; horizontal-alignment: center; }
+            }
+            if root.have: HorizontalLayout {
+                spacing: 16px;
+                height: 136px;
+                Rectangle {
+                    width: 136px;
+                    height: 136px;
+                    border-radius: 6px;
+                    background: Palette.alternate-background;
+                    clip: true;
+                    if root.has-cover: Image { width: parent.width; height: parent.height; source: root.cover; image-fit: ImageFit.cover; accessible-role: none; }
+                    if !root.has-cover: Glyph { x: 44px; y: 44px; width: 48px; height: 48px; d: "M 9 18 A 3 3 0 1 1 9 17.9 M 12 18 L 12 4 L 19 6 L 19 9 L 12 7"; colour: Palette.foreground.transparentize(0.6); }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 3px;
+                    Text { text: root.track-title != "" ? root.track-title : "Nothing playing"; font-size: 20px; font-weight: 600; overflow: elide; }
+                    Dim { text: root.artist; }
+                    Dim { text: root.album; font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        IconButton {
+                            d: "M 3 7 L 7 7 L 15 17 L 21 17 M 3 17 L 7 17 L 15 7 L 21 7 M 18 4 L 21 7 L 18 10 M 18 14 L 21 17 L 18 20";
+                            label: root.shuffle ? "Shuffle: on" : "Shuffle: off";
+                            on: root.shuffle;
+                            enabled: root.modes;
+                            clicked => { root.control("shuffle") }
+                        }
+                        IconButton { d: "M 18 6 L 10 12 L 18 18 Z M 7 6 L 7 18"; label: "Previous"; clicked => { root.control("previous") } }
+                        IconButton {
+                            size: 44px;
+                            d: root.playing ? "M 8 5 L 8 19 M 16 5 L 16 19" : "M 7 5 L 19 12 L 7 19 Z";
+                            label: root.playing ? "Pause" : "Play";
+                            clicked => { root.control(root.playing ? "pause" : "play") }
+                        }
+                        IconButton { d: "M 6 6 L 14 12 L 6 18 Z M 17 6 L 17 18"; label: "Next"; clicked => { root.control("next") } }
+                        IconButton {
+                            d: "M 4 11 L 4 8 L 18 8 M 15 5 L 18 8 L 15 11 M 20 13 L 20 16 L 6 16 M 9 13 L 6 16 L 9 19";
+                            label: root.repeat == 0 ? "Repeat: off" : root.repeat == 1 ? "Repeat: all" : "Repeat: this track";
+                            on: root.repeat > 0;
+                            badge: root.repeat == 2 ? "1" : "";
+                            enabled: root.modes;
+                            clicked => { root.control("repeat") }
+                        }
+                    }
+                    // Where in the track: a click on the bar goes there.
+                    HorizontalLayout {
+                        spacing: 8px;
+                        height: 18px;
+                        Dim { text: root.at-text; font-size: 11px; width: 52px; horizontal-alignment: right; vertical-alignment: center; }
+                        bar := Rectangle {
+                            accessible-role: progress-indicator;
+                            accessible-label: "Position";
+                            accessible-value: root.at-text + " of " + root.length-text;
+                            Rectangle { y: (parent.height - 4px) / 2; height: 4px; border-radius: 2px; background: Palette.border; }
+                            Rectangle {
+                                x: 0;
+                                y: (parent.height - 4px) / 2;
+                                height: 4px;
+                                width: root.length > 0 ? parent.width * min(1, root.at / root.length) : 0;
+                                border-radius: 2px;
+                                background: Palette.accent-background;
+                            }
+                            TouchArea {
+                                enabled: root.length > 0;
+                                mouse-cursor: root.length > 0 ? MouseCursor.pointer : MouseCursor.default;
+                                clicked => { root.seek(round(root.length * self.mouse-x / self.width)) }
+                            }
+                        }
+                        Dim { text: root.length-text; font-size: 11px; width: 52px; vertical-alignment: center; }
+                    }
+                }
+            }
+            if root.have: HorizontalLayout {
+                spacing: 8px;
+                height: 36px;
+                IconButton {
+                    d: root.muted ? "M 4 9 L 8 9 L 13 5 L 13 19 L 8 15 L 4 15 Z M 16 9 L 21 15 M 21 9 L 16 15" : "M 4 9 L 8 9 L 13 5 L 13 19 L 8 15 L 4 15 Z M 16 9 A 4 4 0 0 1 16 15 M 18.5 6.5 A 8 8 0 0 1 18.5 17.5";
+                    label: root.muted ? "Unmute" : "Mute";
+                    on: root.muted;
+                    clicked => { root.mute(!root.muted) }
+                }
+                Slider {
+                    width: 240px;
+                    minimum: 0;
+                    maximum: 100;
+                    value <=> root.volume;
+                    accessible-label: "Volume";
+                    changed(v) => { root.volume-moved(v) }
+                }
+                Text { text: round(root.volume); width: 30px; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                Button {
+                    text: root.rooms-open ? "Hide the rooms" : "Rooms and volume";
+                    clicked => { root.rooms-open = !root.rooms-open; }
+                }
+            }
+            if root.have && root.rooms-open: Rectangle {
+                border-radius: 6px;
+                background: Palette.alternate-background.transparentize(0.4);
+                height: rows.preferred-height;
+                rows := VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+                    Dim { text: "Tick a room to play this group there too; each room's own volume beside it."; font-size: 12px; wrap: word-wrap; }
+                    for s[i] in root.speakers: HorizontalLayout {
+                        spacing: 8px;
+                        height: 32px;
+                        CheckBox {
+                            width: 200px;
+                            text: s.room;
+                            checked: s.here;
+                            enabled: !s.lead;
+                            toggled => { root.room-here(i, self.checked) }
+                        }
+                        // A room outside the group: its own volume only once it joins.
+                        if s.here: IconButton {
+                            size: 30px;
+                            d: s.muted ? "M 4 9 L 8 9 L 13 5 L 13 19 L 8 15 L 4 15 Z M 16 9 L 21 15 M 21 9 L 16 15" : "M 4 9 L 8 9 L 13 5 L 13 19 L 8 15 L 4 15 Z M 16 9 A 4 4 0 0 1 16 15";
+                            label: (s.muted ? "Unmute " : "Mute ") + s.room;
+                            on: s.muted;
+                            clicked => { root.room-mute(i, !s.muted) }
+                        }
+                        if s.here: Slider {
+                            width: 200px;
+                            minimum: 0;
+                            maximum: 100;
+                            value: s.volume;
+                            accessible-label: s.room + " volume";
+                            changed(v) => { root.room-volume(i, v) }
+                        }
+                        if s.here: Text { text: s.volume; width: 30px; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+            }
+            if root.have: HorizontalLayout {
+                spacing: 4px;
+                height: 36px;
+                accessible-role: tab-list;
+                TabButton { text: "Queue"; current: root.tab == 0; clicked => { root.choose-tab(0) } }
+                TabButton { text: "Favourites"; current: root.tab == 1; clicked => { root.choose-tab(1) } }
+                TabButton { text: "Playlists"; current: root.tab == 2; clicked => { root.choose-tab(2) } }
+                TabButton { text: "Library"; current: root.tab == 3; clicked => { root.choose-tab(3) } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.tab == 0: Button { text: "Save as a playlist"; enabled: root.entries.length > 0; clicked => { root.save-name = ""; root.save-open = true; } }
+                if root.tab == 0: Button { text: "Clear the queue"; enabled: root.entries.length > 0; clicked => { root.clear-queue() } }
+                if root.tab == 3: LineEdit {
+                    width: 240px;
+                    placeholder-text: "Search the library";
+                    text <=> root.search;
+                    edited(t) => { root.search-changed(t) }
+                }
+            }
+            if root.have && (root.can-up || root.where != ""): HorizontalLayout {
+                spacing: 8px;
+                height: 30px;
+                if root.can-up: Button { text: "‹ Back"; horizontal-stretch: 0; clicked => { root.up() } }
+                Dim { text: root.where; vertical-alignment: center; horizontal-stretch: 1; }
+            }
+            if root.have: Rectangle {
+                vertical-stretch: 1;
+                ListView {
+                    for e[i] in root.entries: EntryItem {
+                        e: e;
+                        chosen: i == root.chosen;
+                        clicked => { root.chosen = i; }
+                        double-clicked => { root.open(i) }
+                    }
+                }
+                if root.entries.length == 0: Dim {
+                    x: 20px;
+                    width: parent.width - 40px;
+                    text: root.empty;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            // What can be done with the chosen line.
+            if root.have && root.pick.title != "": HorizontalLayout {
+                spacing: 6px;
+                height: 36px;
+                Text { text: root.pick.title; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-weight: 600; }
+                if root.tab == 0: Button { text: "Play"; clicked => { root.act(root.chosen, "play") } }
+                if root.tab == 0: Button { text: "Remove"; clicked => { root.act(root.chosen, "remove") } }
+                if root.tab != 0 && root.pick.opens: Button { text: "Open"; clicked => { root.act(root.chosen, "open") } }
+                if root.tab != 0 && root.pick.playable && root.pick.kind == "stream": Button { text: "Play"; clicked => { root.act(root.chosen, "now") } }
+                if root.tab != 0 && root.pick.playable && root.pick.kind != "stream": Button { text: "Play now"; clicked => { root.act(root.chosen, "now") } }
+                if root.tab != 0 && root.pick.playable && root.pick.kind != "stream": Button { text: "Play next"; clicked => { root.act(root.chosen, "next") } }
+                if root.tab != 0 && root.pick.playable && root.pick.kind != "stream": Button { text: "Add to the queue"; clicked => { root.act(root.chosen, "end") } }
+                if root.tab != 0 && root.pick.playable && root.pick.kind != "stream": Button { text: "Replace the queue"; clicked => { root.act(root.chosen, "replace") } }
+                if root.tab != 0 && root.pick.kind == "shortcut": Dim { text: "Only Sonos' app can open this one."; vertical-alignment: center; }
+            }
+        }
+    }
+
+    // Save the queue as a Sonos playlist.
+    if root.save-open: Rectangle {
+        background: #00000060;
+        TouchArea { }
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 380px;
+            height: dlg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000050;
+            dlg := VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+                Text { text: "Save the queue as a playlist"; font-size: 16px; font-weight: 600; }
+                name := LineEdit {
+                    // Typing goes to the name at once.
+                    init => { self.focus(); }
+                    placeholder-text: "Its name";
+                    text <=> root.save-name;
+                    accepted => { if root.save-name != "" { root.save-queue(root.save-name); root.save-open = false; } }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Save"; primary: true; enabled: root.save-name != ""; clicked => { root.save-queue(root.save-name); root.save-open = false; } }
+                    Button { text: "Cancel"; clicked => { root.save-open = false; } }
+                }
+            }
+        }
+    }
+}

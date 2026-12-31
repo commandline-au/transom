@@ -1,0 +1,62 @@
+[package]
+name = "transom-compositor"
+description = "Transom's Wayland compositor (with XWayland), built on Smithay; started from Smithay's anvil example"
+version.workspace = true
+repository.workspace = true
+# anvil was written for Rust 2021; it keeps that edition.
+edition = "2021"
+# Slint is used under its GPL-3.0-only licence.
+license = "GPL-3.0-or-later AND GPL-3.0-only AND MIT"
+
+[dependencies]
+bitflags = "2.2.1"
+image = { version = "0.25.1", default-features = false, features = ["png"] }
+tracing = { version = "0.1.37", features = ["max_level_trace", "release_max_level_info"] }
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
+thiserror = "1"
+xcursor = "0.3.3"
+xkbcommon = "0.8.0"
+smithay-drm-extras = { version = "0.1.0", default-features = false }
+profiling = "1.0"
+x11rb = { version = "0.13.0", default-features = false, features = ["composite", "res"] }
+# The compositor's own windows (title bars, secure prompt, switcher, lock
+# screen) are Slint, drawn in software into memory buffers.
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-systemfonts", "software-renderer-path"] }
+i-slint-core = { version = "=1.18.1", features = ["svg", "image-decoders"] }
+libc = "0.2"
+transom-protocols = { path = "../transom-protocols", features = ["server"] }
+# Accounts (for the sign-in screen) and authd's protocol.
+transom-config = { path = "../transom-config" }
+# The screen reader (R14): the sign-in screen, secure prompt and other
+# views on the accessibility bus.
+transom-a11y = { path = "../transom-a11y" }
+transom-ini = { path = "../transom-ini" }
+
+[build-dependencies]
+slint-build = "=1.18.1"
+
+[dependencies.smithay]
+version = "0.7.0"
+default-features = false
+features = [
+  "desktop", "wayland_frontend", "use_system_lib",
+  "backend_egl", "backend_libinput", "backend_udev", "backend_drm", "backend_gbm", "backend_vulkan",
+  "backend_session_libseat", "renderer_gl", "renderer_pixman", "renderer_multi",
+  "xwayland", "x11rb_event_source",
+]
+
+# The code keeps anvil's feature switches; Transom always builds this set.
+[features]
+default = ["egl", "udev", "xwayland"]
+egl = []
+udev = []
+xwayland = []
+debug = []
+renderer_sync = []
+profile-with-puffin = []
+profile-with-tracy = []
+profile-with-tracy-mem = []
+
+[lints.rust]
+# anvil's nested winit/X11 backends were removed; their cfg blocks stay inert.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("winit", "x11"))'] }

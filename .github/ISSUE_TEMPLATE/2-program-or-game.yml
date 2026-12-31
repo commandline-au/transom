@@ -1,0 +1,52 @@
+name: A program or game
+description: A Windows program or game that works, partly works, or doesn't work on Transom.
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Both kinds of report help: one that works tells others it's safe to try. `docs/compatibility.md` lists what has been tried already.
+  - type: input
+    id: name
+    attributes:
+      label: Program or game
+      description: Its name and version, if you know it.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Where it came from
+      description: Steam, GOG, the Epic Games Store, its own installer, a disc...
+  - type: dropdown
+    id: result
+    attributes:
+      label: How well does it run?
+      options:
+        - It works
+        - It works, with problems
+        - It doesn't start or can't be used
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Anything that went wrong, and anything you did to make it work.
+  - type: input
+    id: version
+    attributes:
+      label: Transom version
+      description: Settings, Updates shows it, for example "Transom 1.0 (build 1798701701)".
+  - type: input
+    id: pc
+    attributes:
+      label: Your computer
+      description: The make and model, and the graphics card.
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: |
+        Optional. Settings, System, Make a problem report (or `transom report` in Terminal). Read it first, then paste in as much as you're happy to make public.
+      render: text

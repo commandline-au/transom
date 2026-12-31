@@ -1,0 +1,27 @@
+#!/usr/bin/bash
+# The printing service (CUPS). Printers added with lpadmin are kept in
+# /config/cups; jobs are spooled in memory.
+mkdir -p /config/cups/ppd /config/cups/ssl /var/spool/cups/tmp /var/cache/cups /run/cups
+chown root:lp /config/cups /config/cups/ppd /var/spool/cups /var/cache/cups
+chmod 755 /config/cups
+chmod 710 /var/spool/cups
+chmod 1770 /var/spool/cups/tmp
+chgrp lp /var/spool/cups/tmp
+# Print to PDF (docs/hardware.md, Printing): Transom's virtual printer is
+# always there, put back if it was removed. Its PPD is refreshed at every
+# start. Documents for each person wait in /run/cups/pdf/<uid>, a folder
+# their desktop makes there (this one is open to all, like /tmp).
+install -d -m 1733 /run/cups/pdf
+install -m 640 -g lp /usr/lib/transom/cups/Print_to_PDF.ppd /config/cups/ppd/Print_to_PDF.ppd
+if ! grep -qs '^<Printer Print_to_PDF>' /config/cups/printers.conf; then
+    printf '%s\n' '<Printer Print_to_PDF>' 'Info Print to PDF' 'Location This computer' 'MakeModel Print to PDF' \
+        'DeviceURI transom-pdf:/' 'State Idle' 'Accepting Yes' 'Shared No' 'JobSheets none none' \
+        'OpPolicy print-to-pdf' 'ErrorPolicy abort-job' '</Printer>' >> /config/cups/printers.conf
+    chown root:lp /config/cups/printers.conf
+    chmod 600 /config/cups/printers.conf
+fi
+# cupsd sets the owner of its configuration files, which it can't do on the
+# read-only system: it is given copies.
+install -d -m 755 /run/transom/cups
+install -m 644 /usr/lib/transom/cups/cupsd.conf /usr/lib/transom/cups/cups-files.conf /run/transom/cups/
+exec /usr/bin/cupsd -f -c /run/transom/cups/cupsd.conf -s /run/transom/cups/cups-files.conf

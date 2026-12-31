@@ -1,0 +1,187 @@
+// Scan: a page from the glass or a stack from the document feeder, saved
+// as a PDF, JPEG or PNG (as Windows' Scan app).
+
+import { Button, LineEdit, ComboBox, Palette, ScrollView } from "std-widgets.slint";
+import { Fonts, Blocker } from "common.slint";
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    spacing: 4px;
+    Text { text: root.label; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+    @children
+}
+
+export component ScanWindow inherits Window {
+    in property <[string]> scanners;
+    in-out property <int> scanner;
+    in property <[string]> sources;
+    in-out property <int> source;
+    in property <[string]> papers;
+    in-out property <int> paper;
+    in property <[string]> colours;
+    in-out property <int> colour;
+    in property <[string]> resolutions;
+    in-out property <int> resolution;
+    in property <[string]> formats;
+    in-out property <int> format;
+    in property <[string]> folders;
+    in-out property <int> folder;
+    in-out property <string> file-name;
+    // The document feeder is chosen (no preview: it would feed a page).
+    in property <bool> feeder;
+    in property <image> picture;
+    in property <bool> has-picture;
+    // A look, preview or scan in progress.
+    in property <bool> busy;
+    in property <string> status;
+    // Something was saved: Open and Show in folder.
+    in property <bool> saved;
+    in property <string> message;
+
+    callback look-again();
+    callback scanner-chosen(int);
+    callback source-chosen(int);
+    callback paper-chosen(int);
+    callback format-chosen(int);
+    callback preview();
+    callback scan();
+    callback cancel();
+    callback open-saved();
+    callback show-saved();
+    callback dismiss();
+
+    title: "Scan";
+    preferred-width: 900px;
+    preferred-height: 620px;
+    min-width: 640px;
+    min-height: 460px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 300px;
+            ScrollView {
+                // The panel's own width: the rows fit it, side by side too.
+                content-width: self.visible-width;
+                VerticalLayout {
+                    width: parent.visible-width;
+                    padding: 14px;
+                    spacing: 12px;
+                    alignment: start;
+                    Text { text: "Scan"; font-size: 20px; font-weight: 600; }
+                    Field {
+                        label: "Scanner";
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.scanners;
+                                current-index <=> root.scanner;
+                                enabled: !root.busy && root.scanners.length > 0;
+                                accessible-label: "Scanner";
+                                selected => { root.scanner-chosen(self.current-index) }
+                            }
+                            Button { text: "Look again"; enabled: !root.busy; clicked => { root.look-again() } }
+                        }
+                    }
+                    Field {
+                        label: "Source";
+                        ComboBox { model: root.sources; current-index <=> root.source; enabled: !root.busy && root.sources.length > 1; accessible-label: "Source"; selected => { root.source-chosen(self.current-index) } }
+                    }
+                    Field {
+                        label: "Paper size";
+                        ComboBox { model: root.papers; current-index <=> root.paper; enabled: !root.busy && root.papers.length > 1; accessible-label: "Paper size"; selected => { root.paper-chosen(self.current-index) } }
+                    }
+                    Field {
+                        label: "Colour";
+                        ComboBox { model: root.colours; current-index <=> root.colour; enabled: !root.busy && root.colours.length > 1; accessible-label: "Colour"; }
+                    }
+                    Field {
+                        label: "Resolution";
+                        ComboBox { model: root.resolutions; current-index <=> root.resolution; enabled: !root.busy && root.resolutions.length > 1; accessible-label: "Resolution"; }
+                    }
+                    // (Side by side: both are short, and the panel fits the
+                    // window with the paper size's row. A ComboBox is at
+                    // least 160px wide by itself; two of those don't fit.)
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Field {
+                            horizontal-stretch: 1;
+                            label: "Save as";
+                            ComboBox { min-width: 80px; model: root.formats; current-index <=> root.format; enabled: !root.busy; accessible-label: "Save as"; selected => { root.format-chosen(self.current-index) } }
+                        }
+                        Field {
+                            horizontal-stretch: 1;
+                            label: "In the folder";
+                            ComboBox { min-width: 80px; model: root.folders; current-index <=> root.folder; enabled: !root.busy; accessible-label: "Folder"; }
+                        }
+                    }
+                    Field {
+                        label: "File name";
+                        LineEdit { text <=> root.file-name; enabled: !root.busy; accessible-label: "File name"; accepted => { root.scan() } }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Button { text: "Preview"; enabled: !root.busy && !root.feeder && root.resolutions.length > 0; clicked => { root.preview() } }
+                        if !root.busy: Button { text: "Scan"; primary: true; enabled: root.resolutions.length > 0; clicked => { root.scan() } }
+                        if root.busy: Button { text: "Cancel"; clicked => { root.cancel() } }
+                    }
+                    if root.feeder: Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "The feeder scans every page in it, into one PDF (or one picture per page). Previews are from the glass."; }
+                    Text { text: root.status; wrap: word-wrap; accessible-role: text; }
+                    if root.saved: HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Button { text: "Open"; clicked => { root.open-saved() } }
+                        Button { text: "Show in folder"; clicked => { root.show-saved() } }
+                    }
+                }
+            }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+        }
+        Rectangle {
+            background: Palette.alternate-background;
+            if root.has-picture: Image {
+                x: 16px;
+                y: 16px;
+                width: parent.width - 32px;
+                height: parent.height - 32px;
+                source: root.picture;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: "The scanned page";
+            }
+            if !root.has-picture: Text {
+                text: root.busy ? "" : "Preview a page on the glass, or scan straight away.";
+                color: Palette.foreground.transparentize(0.45);
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                width: parent.width - 64px;
+            }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 460px;
+            height: msg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            msg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Scan"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss() } }
+                }
+            }
+        }
+    }
+}

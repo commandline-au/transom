@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=File Explorer
+Comment=Browse your files and drives
+Exec=transom-explorer %f
+Icon=transom-explorer
+Categories=System;FileManager;
+MimeType=inode/directory;
+Keywords=files;folders;explorer;drives;

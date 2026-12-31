@@ -1,0 +1,1063 @@
+// Settings (roadmap step 11): every setting of system.ini, page by page.
+// Changes are gathered and applied together, with one approval.
+
+import { Button, LineEdit, ComboBox, Switch, ListView, CheckBox, Palette, Slider, ScrollView } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs, Blocker } from "common.slint";
+
+export struct AccountRow {
+    name: string,
+    full-name: string,
+    // 0 administrator, 1 standard, 2 limited.
+    role: int,
+    // The account Settings is running as (can't be removed or demoted here).
+    me: bool,
+}
+
+export struct SetRow {
+    label: string,
+    help: string,
+    // 0 yes/no, 1 text, 2 choice, 3 number.
+    kind: int,
+    value: string,
+    // A choice's labels, and which is chosen.
+    choices: [string],
+    choice: int,
+    // Changed here, not applied yet.
+    pending: bool,
+    // Set in /config/system.ini (not the built-in value): Reset offered.
+    custom: bool,
+}
+
+// A print job on the Printers page.
+export struct JobRow {
+    id: int,
+    title: string,
+    owner: string,
+    size: string,
+    // "Printing" or its place in the queue.
+    rank: string,
+    // The person's own: cancelled without an administrator.
+    mine: bool,
+}
+
+// A printer on the Printers page: added (kept) or found on the network.
+export struct PrinterRow {
+    name: string,
+    // Ready, Printing, Paused, Out of paper ...
+    status: string,
+    // Something is wrong (shown in the warning colour).
+    problem: bool,
+    // Its own description, location and address, on one line.
+    detail: string,
+    is-default: bool,
+    added: bool,
+    paused: bool,
+    showing-queue: bool,
+    jobs: [JobRow],
+}
+
+// A saved Wi-Fi network on the Wi-Fi page.
+export struct WifiKnownRow {
+    name: string,
+    // Its kind, hidden or not, when it was last joined.
+    detail: string,
+    autoconnect: bool,
+    connected: bool,
+}
+
+// A screen on the Display page, where it is drawn (scaled down).
+export struct ScreenBox {
+    label: string,
+    detail: string,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    main: bool,
+}
+
+component PageItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+    height: 36px;
+    border-radius: 4px;
+    background: current ? Palette.selection-background.transparentize(0.75) : t.has-hover ? Palette.alternate-background : transparent;
+    Text { x: 14px; text: root.text; vertical-alignment: center; overflow: elide; width: parent.width - 20px; }
+    if root.current: Rectangle { x: 2px; width: 3px; height: 16px; border-radius: 1.5px; background: Palette.accent-background; }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+export struct SecRow {
+    name: string,
+    detail: string,
+    action: string,
+}
+
+// A VPN on the VPN page (R14).
+export struct VpnRow {
+    name: string,
+    detail: string,
+    connected: bool,
+    busy: bool,
+}
+
+export component SettingsWindow inherits Window {
+    in property <[string]> pages;
+    in-out property <int> page;
+    in property <[SetRow]> rows;
+    in property <int> pending-count;
+    in property <string> summary;
+    in property <string> message;
+    // The Accounts page (after the settings' pages).
+    in property <int> accounts-page;
+    // Personalise: the person's own settings (desktop.ini), which change at
+    // once, without Apply.
+    in property <int> personal-page: -1;
+    // Display: the screens, dragged into place as they stand on the desk.
+    in property <int> display-page: -1;
+    // Night light (R15), on the Display page: 0 off, 1 on, 2 sunset to
+    // sunrise, 3 set hours; how warm (0-100); the hours. Changed at once.
+    in-out property <int> night-mode;
+    in-out property <float> night-strength: 50;
+    in-out property <string> night-from: "21:00";
+    in-out property <string> night-to: "07:00";
+    callback night-changed();
+    // Mice and the touchpad (from the tenth update; on Personalise before).
+    in property <int> mouse-page: -1;
+    // Accessibility (R14): the person's settings (transom_config::access).
+    in property <int> access-page: -1;
+    in property <int> ax-text-size: 0;
+    in property <int> ax-pointer-size: 0;
+    in property <bool> ax-high-contrast;
+    in property <int> ax-magnifier-step: 2;
+    in property <bool> ax-screen-reader;
+    in property <bool> ax-reader-running;
+    in property <bool> ax-sticky;
+    in property <bool> ax-sticky-shortcut;
+    in property <int> ax-bounce: 0;
+    in property <int> ax-slow: 0;
+    in property <bool> ax-mouse-keys;
+    callback set-access(string, string);
+    // VPN (R14, vpn_page.rs).
+    in property <int> vpn-page: -1;
+    in property <[VpnRow]> vpn-rows;
+    in property <[string]> vpn-kinds;
+    in property <[string]> vpn-protocols;
+    in property <string> vpn-note;
+    in property <string> vpn-asking;
+    in-out property <string> vpn-user;
+    in-out property <string> vpn-password;
+    in-out property <string> vpn-new-name;
+    in-out property <int> vpn-new-kind: 0;
+    in-out property <string> vpn-new-server;
+    in-out property <string> vpn-new-user;
+    in-out property <int> vpn-new-protocol: 0;
+    in property <string> vpn-file-name;
+    callback vpn-toggle(int);
+    callback vpn-remove(int);
+    callback vpn-sign-in(bool);
+    callback vpn-choose-file();
+    callback vpn-add();
+    callback reader-now(bool);
+    // Printers (from the eleventh update): found and added printers, each
+    // with its actions; changes for everyone ask on the secure prompt.
+    in property <int> printers-page: -1;
+    in property <[PrinterRow]> printers;
+    in property <string> printers-note;
+    in property <bool> printers-busy;
+    in-out property <string> printer-address;
+    in-out property <string> printer-new-name;
+    in-out property <bool> printer-new-default;
+    callback printers-refresh();
+    callback printer-add(int);
+    callback printer-default(int);
+    callback printer-pause(int, bool);
+    callback printer-test(int);
+    callback printer-remove(int);
+    callback printer-queue(int);
+    callback job-cancel(int, int);
+    callback printer-add-address();
+    // Security (R12, docs/security.md): the layers' state above the
+    // [security] settings.
+    in property <int> security-page: -1;
+    // System (R15): a problem report, the recovery key, Start over.
+    in property <int> system-page: -1;
+    // Updates (1.0): what runs, where updates come from, Look for updates
+    // now, and Install it now once one is found (updates_page.rs).
+    in property <int> updates-page: -1;
+    in property <string> upd-status;
+    in property <string> upd-note;
+    in property <bool> upd-busy;
+    in property <bool> upd-available;
+    callback upd-check();
+    callback upd-install();
+    // About (R16): "Transom™ version · build · this computer is NAME".
+    in property <string> about;
+    in property <string> rec-status;
+    in property <string> rec-note;
+    in property <bool> rec-busy;
+    // A new recovery key, shown until the page is left.
+    in property <string> rec-key;
+    // Start over: 0 not asked, 1 asked once, 2 the new first account.
+    in-out property <int> so-step;
+    in-out property <string> so-name;
+    in-out property <string> so-full;
+    in-out property <string> so-pw;
+    in-out property <string> so-pw2;
+    callback rec-report();
+    callback rec-new-key();
+    callback rec-save-key();
+    callback rec-start-over();
+    in property <string> sec-summary;
+    in property <[SecRow]> sec-trial;
+    in property <string> sec-tripwire;
+    in property <[SecRow]> sec-allowed;
+    in property <string> sec-backup;
+    in property <[string]> sec-drives;
+    in property <string> sec-note;
+    in property <bool> sec-busy;
+    in-out property <int> sec-drive;
+    in-out property <bool> sec-encrypt;
+    in-out property <string> sec-pass;
+    callback sec-trust(int);
+    callback sec-watch-again(int);
+    callback sec-backup-now();
+    callback sec-restore-folder();
+    callback sec-choose-drive();
+    // Wi-Fi (R12): the saved networks, and adding one by hand.
+    in property <int> wifi-page: -1;
+    in property <bool> has-wifi;
+    in property <[WifiKnownRow]> wifi-known;
+    in property <string> wifi-note;
+    in property <bool> wifi-busy;
+    in property <[string]> wifi-kinds;
+    in-out property <string> wifi-new-name;
+    in-out property <int> wifi-new-kind: 1;
+    in-out property <string> wifi-new-user;
+    in-out property <string> wifi-new-password;
+    in-out property <string> wifi-new-domain;
+    in-out property <bool> wifi-new-hidden;
+    in-out property <bool> wifi-new-auto: true;
+    callback wifi-set-auto(int, bool);
+    callback wifi-forget(int);
+    callback wifi-add();
+    in property <[ScreenBox]> screens;
+    in property <int> screen-selected;
+    in property <int> screen-scale;
+    in property <[string]> scales;
+    in property <int> screen-mode;
+    in property <[string]> modes;
+    // A new mode on trial: the seconds left before it's put back (0: none).
+    in property <int> keep-seconds;
+    in property <bool> screen-is-main;
+    in property <string> display-note;
+    in property <bool> display-changed;
+    property <int> dragging: -1;
+    property <length> drag-dx;
+    property <length> drag-dy;
+    callback screen-dropped(int, length, length);
+    callback select-screen(int);
+    callback set-screen-scale(int);
+    callback set-screen-mode(int);
+    callback keep-display();
+    callback revert-display();
+    callback make-main();
+    callback display-apply();
+    callback display-undo();
+    in property <bool> dark;
+    in property <[color]> schemes;
+    in property <[string]> scheme-names;
+    in property <int> scheme;
+    in property <bool> taskbar-left;
+    in property <bool> taskbar-clear;
+    in property <string> wallpaper-text;
+    in property <bool> slideshow;
+    in property <int> slide-minutes;
+    in property <string> mail-web;
+    in property <bool> tips-on;
+    callback set-tips(bool);
+    in property <bool> has-touchpad;
+    in property <bool> tp-tap;
+    in property <bool> tp-reverse;
+    in property <bool> tp-off;
+    in property <bool> tp-two;
+    in property <float> pointer-speed;
+    callback set-desktop(string, string);
+    callback choose-picture(bool);
+    in property <[AccountRow]> accounts;
+    // A page of named sections: the one shown (Services), and what can be added.
+    in property <[string]> sections;
+    in-out property <int> section;
+    in property <string> add-label;
+    in property <string> add-hint;
+    in-out property <string> new-section;
+    callback choose-section(int);
+    callback add-section();
+    in-out property <string> new-name;
+    in-out property <string> new-full-name;
+    // The new account's role: 0 administrator, 1 standard, 2 limited.
+    in-out property <int> new-role: 1;
+    in-out property <string> new-password;
+    in-out property <string> new-password2;
+    callback add-account();
+    callback set-role(int, int);
+    callback remove-account(int);
+    // A password (R16): the row whose password is being set (-1 none), and
+    // whether it is yours (then the current password is asked too).
+    in-out property <int> pw-for: -1;
+    in-out property <string> pw-current;
+    in-out property <string> pw-new;
+    in-out property <string> pw-new2;
+    in property <bool> pw-busy;
+    // A domain account signed in: its password is the domain's.
+    in property <bool> domain-me;
+    callback pw-save();
+    callback choose-page(int);
+    callback edit(int, string);
+    callback pick(int, int);
+    callback reset(int);
+    callback apply();
+    callback undo();
+    callback dismiss();
+
+    title: "Settings";
+    preferred-width: 960px;
+    preferred-height: 600px;
+    min-width: 640px;
+    min-height: 400px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 230px;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                for p[i] in root.pages: PageItem { text: p; current: root.page == i; clicked => { root.choose-page(i) } }
+            }
+            Rectangle { x: parent.width - 1px; width: 1px; background: Palette.border; }
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text { text: root.pages[root.page]; font-size: 20px; font-weight: 600; height: 34px; vertical-alignment: center; }
+
+            if root.page == root.personal-page: VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Your own look. These are yours alone (in your Settings folder) and change at once."; }
+                Text { text: "Colours"; font-size: 16px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 14px;
+                    alignment: start;
+                    for c[i] in root.schemes: VerticalLayout {
+                        spacing: 4px;
+                        Rectangle {
+                            width: 44px;
+                            height: 44px;
+                            border-radius: 22px;
+                            background: c;
+                            border-width: i == root.scheme ? 3px : 0px;
+                            border-color: Palette.foreground;
+                            TouchArea { clicked => { root.set-desktop("scheme", root.scheme-names[i]) } }
+                        }
+                        Text { text: root.scheme-names[i]; horizontal-alignment: center; font-size: 12px; }
+                    }
+                }
+                Switch { text: "Dark mode"; checked: root.dark; toggled => { root.set-desktop("theme", self.checked ? "dark" : "light") } }
+                Text { text: "Taskbar"; font-size: 16px; font-weight: 600; }
+                Switch { text: "At the left (not centred)"; checked: root.taskbar-left; toggled => { root.set-desktop("taskbar", self.checked ? "left" : "centre") } }
+                Switch { text: "Clear: the background shows through"; checked: root.taskbar-clear; toggled => { root.set-desktop("taskbar_clear", self.checked ? "yes" : "no") } }
+                Text { text: "Background"; font-size: 16px; font-weight: 600; }
+                Text { text: root.wallpaper-text; wrap: word-wrap; color: Palette.foreground.transparentize(0.25); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Choose a picture ..."; clicked => { root.choose-picture(false) } }
+                    Button { text: "Slideshow from a folder ..."; clicked => { root.choose-picture(true) } }
+                    Button { text: "Transom's own"; clicked => { root.set-desktop("wallpaper", "") } }
+                }
+                if root.slideshow: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "A new picture every"; vertical-alignment: center; }
+                    ComboBox {
+                        width: 140px;
+                        model: ["5 minutes", "15 minutes", "30 minutes", "1 hour", "1 day"];
+                        current-index: root.slide-minutes;
+                        selected(v) => { root.set-desktop("wallpaper_minutes", self.current-index == 0 ? "5" : self.current-index == 1 ? "15" : self.current-index == 2 ? "30" : self.current-index == 3 ? "60" : "1440") }
+                    }
+                }
+                // Tips (R13, design rule 10): one switch for every tip.
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Tips"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                    Switch { checked: root.tips-on; toggled => { root.set-tips(self.checked) } }
+                }
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Short explanations where Transom does things differently from Windows (the snip bar, quick settings, the tray, trial mode, the tripwire). Turned on again, every tip shows again."; }
+                // Mail links (R13): a webmail page, or an installed mail app.
+                Text { text: "Mail links"; font-size: 16px; font-weight: 600; }
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "A mail address you click opens in your mail app (Thunderbird, from Software), or in your webmail if you give its page here, with %s where the address goes (for Outlook on the web: https://outlook.office.com/mail/deeplink/compose?to=%s)."; }
+                LineEdit {
+                    placeholder-text: "Your webmail's page (empty: your mail app)";
+                    text: root.mail-web;
+                    accepted(t) => { root.set-desktop("mail_web", t) }
+                    edited(t) => { root.set-desktop("mail_web", t) }
+                }
+                Rectangle { }
+            }
+
+            if root.page == root.mouse-page: VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Yours alone (in your Settings folder); they change at once."; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Pointer speed"; vertical-alignment: center; }
+                    Text { text: "Slow"; vertical-alignment: center; color: Palette.foreground.transparentize(0.35); }
+                    Slider {
+                        minimum: -100;
+                        maximum: 100;
+                        step: 10;
+                        value: root.pointer-speed;
+                        horizontal-stretch: 1;
+                        released(v) => { root.set-desktop("pointer_speed", "\{Math.round(v)}") }
+                    }
+                    Text { text: "Fast"; vertical-alignment: center; color: Palette.foreground.transparentize(0.35); }
+                }
+                Text { text: "For mice and touchpads alike, as in Windows."; font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+                Text { text: "Touchpad"; font-size: 16px; font-weight: 600; }
+                if !root.has-touchpad: Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "No touchpad was found on this computer."; }
+                if root.has-touchpad: Switch { text: "Tap to click"; checked: root.tp-tap; toggled => { root.set-desktop("touchpad_tap", self.checked ? "yes" : "no") } }
+                if root.has-touchpad: Switch { text: "Tap with two fingers to right-click"; enabled: root.tp-tap; checked: root.tp-two; toggled => { root.set-desktop("touchpad_two_finger_tap", self.checked ? "yes" : "no") } }
+                if root.has-touchpad && !root.tp-two: Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Off: a two-finger tap is a middle click, and a three-finger tap right-clicks."; }
+                if root.has-touchpad: Switch { text: "Reverse scrolling (the page follows the fingers)"; checked: root.tp-reverse; toggled => { root.set-desktop("touchpad_reverse_scroll", self.checked ? "yes" : "no") } }
+                if root.has-touchpad: Switch { text: "Off while a mouse is plugged in"; checked: root.tp-off; toggled => { root.set-desktop("touchpad_off_with_mouse", self.checked ? "yes" : "no") } }
+                if root.has-touchpad: Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Two fingers scroll, and the touchpad ignores touches while you type. Quick settings (Windows+A) has tapping, reversed scrolling and off with a mouse too."; }
+            }
+
+            if root.page == root.vpn-page: VerticalLayout {
+                spacing: 8px;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "VPNs set up for everyone on this computer: anyone signed in can connect one; an administrator sets them up. Quick settings' VPN tile opens this page."; }
+                if root.vpn-note != "": Text { text: root.vpn-note; wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        if root.vpn-rows.length == 0: Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "No VPN is set up yet."; }
+                        for v[i] in root.vpn-rows: Rectangle {
+                            height: 56px;
+                            border-radius: 6px;
+                            background: Palette.alternate-background;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: v.name; font-weight: 600; overflow: elide; }
+                                    Text { text: v.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                                }
+                                Button { text: v.connected || v.busy ? "Disconnect" : "Connect"; primary: !v.connected && !v.busy; height: 30px; y: (parent.height - self.height) / 2; accessible-label: (v.connected ? "Disconnect " : "Connect ") + v.name; clicked => { root.vpn-toggle(i) } }
+                                Button { text: "Remove"; height: 30px; y: (parent.height - self.height) / 2; accessible-label: "Remove " + v.name; clicked => { root.vpn-remove(i) } }
+                            }
+                        }
+                        if root.vpn-asking != "": Rectangle {
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Palette.accent-background;
+                            height: signin.preferred-height;
+                            signin := VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                Text { text: "Sign in to " + root.vpn-asking; font-weight: 600; }
+                                GridLayout {
+                                    spacing: 8px;
+                                    Row { Text { text: "Name"; vertical-alignment: center; } LineEdit { text <=> root.vpn-user; } }
+                                    Row { Text { text: "Password"; vertical-alignment: center; } LineEdit { text <=> root.vpn-password; input-type: InputType.password; accepted => { root.vpn-sign-in(true) } } }
+                                }
+                                HorizontalLayout { alignment: end; spacing: 8px; Button { text: "Cancel"; clicked => { root.vpn-sign-in(false) } } Button { text: "Connect"; primary: true; clicked => { root.vpn-sign-in(true) } } }
+                            }
+                        }
+                        Text { text: "Set up a VPN"; font-size: 16px; font-weight: 600; }
+                        Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "From your VPN provider or IT department: a WireGuard (.conf) or OpenVPN (.ovpn) file, or an IKEv2 or OpenConnect server (Cisco AnyConnect, GlobalProtect, Fortinet, Pulse). An administrator is asked."; }
+                        GridLayout {
+                            spacing: 8px;
+                            Row { Text { text: "Name"; vertical-alignment: center; } LineEdit { text <=> root.vpn-new-name; placeholder-text: "A short name, such as Office"; } }
+                            Row { Text { text: "Kind"; vertical-alignment: center; } ComboBox { model: root.vpn-kinds; current-index <=> root.vpn-new-kind; } }
+                            if root.vpn-new-kind <= 1: Row { Text { text: "File"; vertical-alignment: center; } HorizontalLayout { spacing: 8px; Text { text: root.vpn-file-name != "" ? root.vpn-file-name : "None chosen"; vertical-alignment: center; horizontal-stretch: 1; } Button { text: "Choose file..."; clicked => { root.vpn-choose-file() } } } }
+                            if root.vpn-new-kind >= 2: Row { Text { text: "Server"; vertical-alignment: center; } LineEdit { text <=> root.vpn-new-server; placeholder-text: "vpn.example.com"; } }
+                            if root.vpn-new-kind == 3: Row { Text { text: "Server kind"; vertical-alignment: center; } ComboBox { model: root.vpn-protocols; current-index <=> root.vpn-new-protocol; } }
+                            if root.vpn-new-kind >= 1: Row { Text { text: "User name"; vertical-alignment: center; } LineEdit { text <=> root.vpn-new-user; placeholder-text: "Optional: asked when connecting if left empty"; } }
+                            if root.vpn-new-kind == 2: Row { Text { text: "Certificate"; vertical-alignment: center; } HorizontalLayout { spacing: 8px; Text { text: root.vpn-file-name != "" ? root.vpn-file-name : "The server's CA certificate, if your IT department gave one"; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; } Button { text: "Choose file..."; clicked => { root.vpn-choose-file() } } } }
+                        }
+                        HorizontalLayout { alignment: end; Button { text: "Set up"; primary: true; enabled: root.vpn-new-name != ""; clicked => { root.vpn-add() } } }
+                    }
+                }
+            }
+
+            if root.page == root.access-page: VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Yours alone (in your Settings folder). Most change at once; programs started before a change keep their text size and pointer until they are started again."; }
+
+                Text { text: "Vision"; font-size: 16px; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Text size"; vertical-alignment: center; min-width: 140px; }
+                    ComboBox { width: 200px; model: ["100%", "125%", "150%", "175%", "200%", "225%"]; current-index: root.ax-text-size; selected(v) => { root.set-access("text_size", ["100", "125", "150", "175", "200", "225"][self.current-index]) } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Pointer size"; vertical-alignment: center; min-width: 140px; }
+                    ComboBox { width: 200px; model: ["Normal", "Large", "Extra large"]; current-index: root.ax-pointer-size; selected(v) => { root.set-access("pointer_size", ["normal", "large", "extra-large"][self.current-index]) } }
+                }
+                Switch { text: "High contrast"; checked: root.ax-high-contrast; toggled => { root.set-access("high_contrast", self.checked ? "yes" : "no") } }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "White on black with bright colours; Left Alt+Left Shift+Print Screen turns it on and off anywhere. Windows programs get Windows' High Contrast Black when they next start."; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Magnifier steps"; vertical-alignment: center; min-width: 140px; }
+                    ComboBox { width: 200px; model: ["25%", "50%", "100%", "200%"]; current-index: root.ax-magnifier-step; selected(v) => { root.set-access("magnifier_step", ["25", "50", "100", "200"][self.current-index]) } }
+                }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Windows+Plus zooms in around the pointer, Windows+Minus zooms out, Windows+Esc turns the Magnifier off."; }
+
+                Text { text: "Screen reader"; font-size: 16px; font-weight: 600; }
+                Switch { text: "Start the screen reader when I sign in"; checked: root.ax-screen-reader; toggled => { root.set-access("screen_reader", self.checked ? "yes" : "no") } }
+                HorizontalLayout {
+                    alignment: start;
+                    Button { text: root.ax-reader-running ? "Turn the screen reader off" : "Turn the screen reader on now"; clicked => { root.reader-now(!root.ax-reader-running) } }
+                }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Orca reads out what is on the screen as you move around with the keyboard. Windows+Ctrl+Enter turns it on and off anywhere, the sign-in screen too. Insert+Space opens its own settings (voice, speed)."; }
+
+                Text { text: "Keyboard"; font-size: 16px; font-weight: 600; }
+                Switch { text: "Sticky keys"; checked: root.ax-sticky; toggled => { root.set-access("sticky_keys", self.checked ? "yes" : "no") } }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Shift, Ctrl, Alt or the Windows key pressed alone is held for the next key (Ctrl, then C copies); pressed twice, held until pressed again."; }
+                Switch { text: "Shift pressed five times turns sticky keys on and off"; checked: root.ax-sticky-shortcut; toggled => { root.set-access("sticky_shortcut", self.checked ? "yes" : "no") } }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Ignore repeated presses"; vertical-alignment: center; min-width: 140px; }
+                    ComboBox { width: 200px; model: ["Off", "Within 0.3 seconds", "Within 0.5 seconds", "Within 1 second"]; current-index: root.ax-bounce; selected(v) => { root.set-access("bounce_ms", ["0", "300", "500", "1000"][self.current-index]) } }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Ignore brief presses"; vertical-alignment: center; min-width: 140px; }
+                    ComboBox { width: 200px; model: ["Off", "Shorter than 0.3 seconds", "Shorter than 0.5 seconds", "Shorter than 1 second"]; current-index: root.ax-slow; selected(v) => { root.set-access("slow_ms", ["0", "300", "500", "1000"][self.current-index]) } }
+                }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Filter keys, for unsteady hands: a key pressed again too soon, or not held long enough, is ignored."; }
+
+                Text { text: "Mouse"; font-size: 16px; font-weight: 600; }
+                Switch { text: "Mouse keys"; checked: root.ax-mouse-keys; toggled => { root.set-access("mouse_keys", self.checked ? "yes" : "no") } }
+                Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "With Num Lock on, the number pad moves the pointer (held longer, faster): 5 clicks, + double-clicks, 0 holds the button down and . lets it go; / is the left button, - the right, * the middle. Left Alt+Left Shift+Num Lock turns mouse keys on and off."; }
+            }
+
+            if root.page == root.display-page: VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Drag the screens to where they stand on your desk, then Apply. These are yours alone (in your Settings folder)."; }
+                Rectangle {
+                    height: 240px;
+                    border-radius: 6px;
+                    background: Palette.alternate-background;
+                    for s[i] in root.screens: Rectangle {
+                        x: s.x + (root.dragging == i ? root.drag-dx : 0px);
+                        y: s.y + (root.dragging == i ? root.drag-dy : 0px);
+                        width: s.w;
+                        height: s.h;
+                        border-radius: 4px;
+                        background: i == root.screen-selected ? Palette.accent-background : Palette.control-background;
+                        border-width: 2px;
+                        border-color: i == root.screen-selected ? Palette.accent-background.darker(0.3) : Palette.border;
+                        VerticalLayout {
+                            alignment: center;
+                            Text { text: s.label; font-size: 22px; font-weight: 600; horizontal-alignment: center; color: i == root.screen-selected ? Palette.accent-foreground : Palette.foreground; }
+                            Text { text: s.detail; font-size: 11px; horizontal-alignment: center; overflow: elide; color: i == root.screen-selected ? Palette.accent-foreground : Palette.foreground.transparentize(0.3); }
+                        }
+                        TouchArea {
+                            mouse-cursor: move;
+                            pointer-event(e) => {
+                                if e.kind == PointerEventKind.down {
+                                    root.select-screen(i);
+                                    root.dragging = i;
+                                    root.drag-dx = 0px;
+                                    root.drag-dy = 0px;
+                                }
+                                if e.kind == PointerEventKind.up && root.dragging == i {
+                                    root.dragging = -1;
+                                    root.screen-dropped(i, s.x + root.drag-dx, s.y + root.drag-dy);
+                                }
+                            }
+                            moved => {
+                                if root.dragging == i {
+                                    root.drag-dx = self.mouse-x - self.pressed-x;
+                                    root.drag-dy = self.mouse-y - self.pressed-y;
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Resolution and refresh rate"; vertical-alignment: center; }
+                    ComboBox { width: 260px; enabled: root.modes.length > 0; model: root.modes; current-index: root.screen-mode; selected(v) => { root.set-screen-mode(self.current-index) } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Scale (text, apps and other items)"; vertical-alignment: center; }
+                    ComboBox { width: 140px; model: root.scales; current-index: root.screen-scale; selected(v) => { root.set-screen-scale(self.current-index) } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Make this my main display"; enabled: !root.screen-is-main; clicked => { root.make-main() } }
+                    if root.screen-is-main: Text { text: "The main display has the taskbar."; vertical-alignment: center; color: Palette.foreground.transparentize(0.3); }
+                }
+                Text { text: root.display-note; wrap: word-wrap; color: Palette.foreground.transparentize(0.25); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: "Apply"; primary: true; enabled: root.display-changed && root.keep-seconds == 0; clicked => { root.display-apply() } }
+                    Button { text: "Undo changes"; enabled: root.display-changed && root.keep-seconds == 0; clicked => { root.display-undo() } }
+                }
+                if root.keep-seconds > 0: Rectangle {
+                    border-radius: 6px;
+                    background: Palette.alternate-background;
+                    height: keep.preferred-height;
+                    keep := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        Text { text: "Keep these display settings? Going back to the previous ones in " + root.keep-seconds + " s."; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+                        Button { text: "Keep changes"; primary: true; clicked => { root.keep-display() } }
+                        Button { text: "Go back"; clicked => { root.revert-display() } }
+                    }
+                }
+                Rectangle { height: 1px; background: Palette.border; }
+                Text { text: "Night light"; font-weight: 600; }
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Warmer colours on every screen in the evening, easier on the eyes at night. Quick settings has it too."; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Schedule"; vertical-alignment: center; width: 120px; }
+                    ComboBox {
+                        width: 220px;
+                        model: ["Off", "On now", "Sunset to sunrise", "Set hours"];
+                        current-index <=> root.night-mode;
+                        selected(v) => { root.night-changed() }
+                    }
+                    if root.night-mode == 3: LineEdit { width: 70px; text <=> root.night-from; accessible-label: "Turn on at"; edited(t) => { root.night-changed() } }
+                    if root.night-mode == 3: Text { text: "to"; vertical-alignment: center; }
+                    if root.night-mode == 3: LineEdit { width: 70px; text <=> root.night-to; accessible-label: "Turn off at"; edited(t) => { root.night-changed() } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "Strength"; vertical-alignment: center; width: 120px; }
+                    Slider { width: 220px; minimum: 0; maximum: 100; value <=> root.night-strength; released => { root.night-changed() } }
+                    Text { text: Math.round(root.night-strength) + "%"; vertical-alignment: center; }
+                }
+                if root.night-mode == 2: Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Sunset and sunrise where your time zone's main city is (Settings, Time zone)."; }
+                Rectangle { }
+            }
+
+            if root.page == root.printers-page: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; color: Palette.foreground.transparentize(0.3); text: "Printers on this network that need no driver (IPP Everywhere, AirPrint) are found by themselves and can be printed to at once. Add one to keep it, or to make it the default. Changes for everyone ask on the secure prompt."; }
+                    Button { text: "Look again"; enabled: !root.printers-busy; clicked => { root.printers-refresh() } }
+                }
+                if root.printers-note != "": Text { text: root.printers-note; wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        if root.printers.length == 0: Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: root.printers-busy ? "Looking for printers ..." : "No printers were found. A network printer shows up here once it is switched on and on the same network; or add one by its address below."; }
+                        for p[i] in root.printers: Rectangle {
+                            border-radius: 6px;
+                            background: Palette.alternate-background;
+                            height: card.preferred-height;
+                            card := VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { text: p.name; font-weight: 600; font-size: 14px; overflow: elide; horizontal-stretch: 1; accessible-label: p.name + ", " + p.status + (p.is-default ? ", the default printer" : ""); }
+                                    if p.is-default: Rectangle {
+                                        border-radius: 4px;
+                                        background: Palette.accent-background;
+                                        width: tag.preferred-width + 12px;
+                                        height: 20px;
+                                        tag := Text { text: "Default"; color: Palette.accent-foreground; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                }
+                                Text { text: p.status + (p.added ? "" : " · not added"); color: p.problem ? #d13438 : Palette.foreground.transparentize(0.2); font-weight: p.problem ? 600 : 400; }
+                                if p.detail != "": Text { text: p.detail; font-size: 12px; wrap: word-wrap; color: Palette.foreground.transparentize(0.35); }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    if !p.added: Button { text: "Add this printer"; enabled: !root.printers-busy; clicked => { root.printer-add(i) } }
+                                    if !p.is-default: Button { text: "Make default"; enabled: !root.printers-busy; clicked => { root.printer-default(i) } }
+                                    if p.added: Button { text: p.paused ? "Resume" : "Pause"; enabled: !root.printers-busy; clicked => { root.printer-pause(i, !p.paused) } }
+                                    Button { text: "Print a test page"; enabled: !root.printers-busy; clicked => { root.printer-test(i) } }
+                                    Button { text: p.showing-queue ? "Hide queue" : (p.jobs.length > 0 ? "Queue (" + p.jobs.length + ")" : "Queue"); clicked => { root.printer-queue(i) } }
+                                    if p.added && p.name != "Print_to_PDF": Button { text: "Remove"; enabled: !root.printers-busy; clicked => { root.printer-remove(i) } }
+                                }
+                                if p.showing-queue && p.jobs.length == 0: Text { text: "No documents waiting."; font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+                                if p.showing-queue: VerticalLayout {
+                                    spacing: 2px;
+                                    for j in p.jobs: HorizontalLayout {
+                                        spacing: 8px;
+                                        height: 32px;
+                                        Text { text: j.title != "" ? j.title : "(untitled)"; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        Text { text: j.owner + " · " + j.size + " · " + j.rank; vertical-alignment: center; font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+                                        Button { text: "Cancel"; accessible-label: "Cancel " + j.title; clicked => { root.job-cancel(i, j.id) } }
+                                    }
+                                }
+                            }
+                        }
+                        Text { text: "Add a printer by its address"; font-size: 16px; font-weight: 600; }
+                        Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "For a printer that isn't found by itself (on another network, or at a fixed address). It needs no driver: it must speak IPP Everywhere or AirPrint."; }
+                        GridLayout {
+                            spacing: 8px;
+                            Row { Text { text: "Address"; vertical-alignment: center; } LineEdit { text <=> root.printer-address; placeholder-text: "192.168.1.20, printer.local or ipp://..."; accepted => { root.printer-add-address() } } }
+                            Row { Text { text: "Name"; vertical-alignment: center; } LineEdit { text <=> root.printer-new-name; placeholder-text: "Optional, such as Office (letters, digits, _ - .)"; } }
+                            Row { Rectangle { } CheckBox { text: "Make it the default printer"; checked <=> root.printer-new-default; } }
+                        }
+                        HorizontalLayout { alignment: end; Button { text: "Add printer"; primary: true; enabled: !root.printers-busy && root.printer-address != ""; clicked => { root.printer-add-address() } } }
+                    }
+                }
+            }
+
+            if root.page == root.wifi-page: VerticalLayout {
+                spacing: 8px;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Networks this computer has joined or been given, for everyone on it. Quick settings (the network icon) joins networks in range; here they can be forgotten, kept from joining by themselves, or added before they are in range (hidden ones too)."; }
+                if !root.has-wifi: Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "No Wi-Fi adapter was found (or Wi-Fi is switched off in Startup)."; }
+                if root.wifi-note != "": Text { text: root.wifi-note; wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.25); }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        Text { text: "Saved networks"; font-size: 16px; font-weight: 600; }
+                        if root.wifi-known.length == 0: Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "None yet."; }
+                        for k[i] in root.wifi-known: Rectangle {
+                            height: 56px;
+                            border-radius: 6px;
+                            background: Palette.alternate-background;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 8px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: k.name + (k.connected ? " (connected)" : ""); font-weight: 600; overflow: elide; }
+                                    Text { text: k.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); overflow: elide; }
+                                }
+                                Switch { text: "Connect automatically"; checked: k.autoconnect; enabled: !root.wifi-busy; y: (parent.height - self.height) / 2; toggled => { root.wifi-set-auto(i, self.checked) } }
+                                Button { text: "Forget"; enabled: !root.wifi-busy; height: 30px; y: (parent.height - self.height) / 2; accessible-label: "Forget " + k.name; clicked => { root.wifi-forget(i) } }
+                            }
+                        }
+                        Text { text: "Add a network"; font-size: 16px; font-weight: 600; }
+                        Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "Saved for everyone; joined when it is in range. Enterprise networks (work, university, eduroam) sign in with your user name; give the server's name (from your IT department) to have its certificate checked."; }
+                        GridLayout {
+                            spacing: 8px;
+                            Row { Text { text: "Network name"; vertical-alignment: center; } LineEdit { text <=> root.wifi-new-name; placeholder-text: "As the network calls itself (its SSID)"; } }
+                            Row { Text { text: "Security"; vertical-alignment: center; } ComboBox { model: root.wifi-kinds; current-index <=> root.wifi-new-kind; } }
+                            if root.wifi-new-kind >= 2: Row { Text { text: "User name"; vertical-alignment: center; } LineEdit { text <=> root.wifi-new-user; } }
+                            if root.wifi-new-kind >= 1: Row { Text { text: "Password"; vertical-alignment: center; } LineEdit { text <=> root.wifi-new-password; input-type: InputType.password; } }
+                            if root.wifi-new-kind >= 2: Row { Text { text: "Server name"; vertical-alignment: center; } LineEdit { text <=> root.wifi-new-domain; placeholder-text: "Optional, such as radius.example.org: checked when given"; } }
+                            Row { Rectangle { } CheckBox { text: "Hidden: it doesn't show its name"; checked <=> root.wifi-new-hidden; } }
+                            Row { Rectangle { } CheckBox { text: "Connect automatically"; checked <=> root.wifi-new-auto; } }
+                        }
+                        HorizontalLayout { alignment: end; Button { text: "Save network"; primary: true; enabled: !root.wifi-busy && root.wifi-new-name != ""; clicked => { root.wifi-add() } } }
+                    }
+                }
+            }
+
+            if root.page == root.accounts-page: VerticalLayout {
+                spacing: 8px;
+                Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.3); text: "Who can sign in to this computer. Administrators can change the system; each change asks on the secure prompt. Standard accounts use the computer and ask an administrator for changes. Limited accounts use only installed programs, at the desktop, and USB drives only once an administrator allows them."; }
+                for a[i] in root.accounts: Rectangle {
+                    height: 56px;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: a.full-name != "" ? a.full-name + " (" + a.name + ")" : a.name; font-weight: 600; }
+                            Text { text: (a.role == 0 ? "Administrator" : a.role == 2 ? "Limited account" : "Standard account") + (a.me ? " · you" : ""); font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+                        }
+                        Button { text: a.me ? "Change password" : "Set a new password"; height: 30px; y: (parent.height - self.height) / 2; enabled: !root.pw-busy; clicked => { root.pw-for = i; root.pw-current = ""; root.pw-new = ""; root.pw-new2 = ""; } }
+                        if !a.me: ComboBox { width: 160px; height: 30px; y: (parent.height - self.height) / 2; model: ["Administrator", "Standard", "Limited"]; current-index: a.role; selected(v) => { root.set-role(i, self.current-index) } }
+                        if !a.me: Button { text: "Remove"; height: 30px; y: (parent.height - self.height) / 2; clicked => { root.remove-account(i) } }
+                    }
+                }
+                if root.domain-me: Text { wrap: word-wrap; text: "Your account is your organisation's (a domain account): its password is changed on a Windows computer of your organisation (Ctrl+Alt+Del, Change a password), or by IT."; }
+                if root.pw-for >= 0 && root.pw-for < root.accounts.length: Rectangle {
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    border-radius: 6px;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text { font-weight: 600; text: root.accounts[root.pw-for].me ? "Change your password" : "A new password for " + root.accounts[root.pw-for].name; }
+                        Text {
+                            wrap: word-wrap;
+                            text: root.accounts[root.pw-for].me
+                                ? "Your saved passwords (in the browser) stay as they are, and the recovery key still works."
+                                : "For a forgotten password. " + root.accounts[root.pw-for].name + "'s saved passwords (in the browser) can't be read afterwards: only they can change their own password and keep them. An administrator approves on the secure prompt.";
+                        }
+                        GridLayout {
+                            spacing: 8px;
+                            if root.accounts[root.pw-for].me: Row { Text { text: "Current password"; vertical-alignment: center; } LineEdit { text <=> root.pw-current; input-type: InputType.password; enabled: !root.pw-busy; } }
+                            Row { Text { text: "New password"; vertical-alignment: center; } LineEdit { text <=> root.pw-new; input-type: InputType.password; placeholder-text: "At least 8 characters"; enabled: !root.pw-busy; } }
+                            Row { Text { text: "New password again"; vertical-alignment: center; } LineEdit { text <=> root.pw-new2; input-type: InputType.password; enabled: !root.pw-busy; accepted => { if root.pw-new != "" && root.pw-new == root.pw-new2 { root.pw-save() } } } }
+                        }
+                        if root.pw-new2 != "" && root.pw-new != root.pw-new2: Text { text: "The two new passwords aren't the same."; }
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: 8px;
+                            Button { text: "Cancel"; enabled: !root.pw-busy; clicked => { root.pw-for = -1; root.pw-current = ""; root.pw-new = ""; root.pw-new2 = ""; } }
+                            Button { text: root.pw-busy ? "Changing…" : "Change password"; primary: true; enabled: !root.pw-busy && root.pw-new != "" && root.pw-new == root.pw-new2 && (!root.accounts[root.pw-for].me || root.pw-current != ""); clicked => { root.pw-save() } }
+                        }
+                    }
+                }
+                Text { text: "Add an account"; font-size: 16px; font-weight: 600; }
+                GridLayout {
+                    spacing: 8px;
+                    Row { Text { text: "Account name"; vertical-alignment: center; } LineEdit { text <=> root.new-name; placeholder-text: "lower-case, like sam"; } }
+                    Row { Text { text: "Full name"; vertical-alignment: center; } LineEdit { text <=> root.new-full-name; } }
+                    Row { Text { text: "Password"; vertical-alignment: center; } LineEdit { text <=> root.new-password; input-type: InputType.password; placeholder-text: "At least 8 characters"; } }
+                    Row { Text { text: "Password again"; vertical-alignment: center; } LineEdit { text <=> root.new-password2; input-type: InputType.password; } }
+                    Row { Text { text: "Account type"; vertical-alignment: center; } ComboBox { model: ["Administrator", "Standard", "Limited"]; current-index <=> root.new-role; } }
+                }
+                HorizontalLayout { alignment: end; Button { text: "Add account"; primary: true; clicked => { root.add-account() } } }
+                Rectangle { }
+            }
+
+            if root.page == root.security-page: VerticalLayout {
+                spacing: 6px;
+                Text { text: root.sec-summary; wrap: word-wrap; }
+                if root.sec-trial.length > 0: Text { text: "Programs in trial mode (only their own folder), and programs refused as known harmful"; font-weight: 600; wrap: word-wrap; }
+                for t[i] in root.sec-trial: HorizontalLayout {
+                    spacing: 8px;
+                    height: 32px;
+                    VerticalLayout { alignment: center; horizontal-stretch: 1; Text { text: t.name; overflow: elide; } Text { text: t.detail; font-size: 11px; overflow: elide; color: Palette.foreground.transparentize(0.35); } }
+                    Button { text: t.action; enabled: !root.sec-busy; accessible-label: t.action + " " + t.name; clicked => { root.sec-trust(i) } }
+                }
+                Text { text: root.sec-tripwire; wrap: word-wrap; }
+                for a[i] in root.sec-allowed: HorizontalLayout {
+                    spacing: 8px;
+                    height: 30px;
+                    Text { text: a.name + " (" + a.detail + "): always allowed"; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Button { text: "Watch again"; enabled: !root.sec-busy; clicked => { root.sec-watch-again(i) } }
+                }
+                Text { text: root.sec-backup; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Back up now"; enabled: !root.sec-busy; clicked => { root.sec-backup-now() } }
+                    Button { text: "Restore a folder…"; enabled: !root.sec-busy; clicked => { root.sec-restore-folder() } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.sec-drives.length > 0: HorizontalLayout {
+                    spacing: 8px;
+                    ComboBox { width: 220px; model: root.sec-drives; current-index <=> root.sec-drive; }
+                    CheckBox { text: "Encrypt"; checked <=> root.sec-encrypt; }
+                    if root.sec-encrypt: LineEdit { width: 200px; input-type: InputType.password; text <=> root.sec-pass; placeholder-text: "Passphrase (8 or more)"; }
+                    Button { text: "Erase it and use it for File history"; enabled: !root.sec-busy && (!root.sec-encrypt || root.sec-pass != ""); clicked => { root.sec-choose-drive() } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.sec-note != "": Text { text: root.sec-note; wrap: word-wrap; color: Palette.accent-background; }
+                Rectangle { height: 1px; background: Palette.border; }
+            }
+
+            if root.page != root.accounts-page && root.page != root.personal-page && root.page != root.display-page && root.page != root.mouse-page && root.page != root.access-page && root.page != root.vpn-page && root.page != root.printers-page && root.page != root.wifi-page && (root.sections.length > 0 || root.add-label != ""): HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                if root.sections.length > 0: ComboBox {
+                    width: 240px;
+                    model: root.sections;
+                    current-index: root.section;
+                    selected => { root.choose-section(self.current-index) }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.add-label != "": LineEdit {
+                    width: 220px;
+                    text <=> root.new-section;
+                    placeholder-text: root.add-hint;
+                    accepted => { root.add-section() }
+                }
+                if root.add-label != "": Button { text: root.add-label; clicked => { root.add-section() } }
+            }
+            if root.page != root.accounts-page && root.page != root.personal-page && root.page != root.display-page && root.page != root.mouse-page && root.page != root.access-page && root.page != root.vpn-page && root.page != root.printers-page && root.page != root.wifi-page: ListView {
+                for r[i] in root.rows: Rectangle {
+                    height: 64px;
+                    background: r.pending ? Palette.accent-background.transparentize(0.88) : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: r.label; font-weight: 600; overflow: elide; }
+                            Text { text: r.help; font-size: 12px; color: Palette.foreground.transparentize(0.35); wrap: word-wrap; }
+                        }
+                        if r.custom && !r.pending: Button {
+                            text: "Reset";
+                            width: 70px;
+                            height: 30px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.reset(i) }
+                        }
+                        Rectangle {
+                            width: 260px;
+                            if r.kind == 0: Switch {
+                                x: parent.width - self.width;
+                                y: (parent.height - self.height) / 2;
+                                checked: r.value == "yes";
+                                toggled => { root.edit(i, self.checked ? "yes" : "no") }
+                            }
+                            if r.kind == 1 || r.kind == 3: LineEdit {
+                                width: parent.width;
+                                y: (parent.height - self.height) / 2;
+                                text: r.value;
+                                input-type: r.kind == 3 ? InputType.number : InputType.text;
+                                edited(t) => { root.edit(i, t) }
+                            }
+                            if r.kind == 2: ComboBox {
+                                width: parent.width;
+                                y: (parent.height - self.height) / 2;
+                                model: r.choices;
+                                current-index: r.choice;
+                                selected(v) => { root.pick(i, self.current-index) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Below the settings rows, so the page starts as it always has.
+            if root.page == root.updates-page: VerticalLayout {
+                spacing: 6px;
+                // Only as tall as it needs: the settings above keep the room.
+                vertical-stretch: 0;
+                Rectangle { height: 1px; background: Palette.border; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.upd-status; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    VerticalLayout { alignment: center; Button { text: "Look for updates now"; enabled: !root.upd-busy; clicked => { root.upd-check() } } }
+                }
+                if root.upd-note != "" || root.upd-available: HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.upd-note; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; color: root.upd-available ? Palette.accent-background : Palette.foreground; }
+                    if root.upd-available: VerticalLayout { alignment: center; Button { text: "Install it now"; primary: true; enabled: !root.upd-busy; clicked => { root.upd-install() } } }
+                }
+            }
+
+            if root.page == root.system-page: VerticalLayout {
+                spacing: 6px;
+                Rectangle { height: 1px; background: Palette.border; }
+                Text { text: root.about; wrap: word-wrap; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Something wrong? A problem report puts the hardware report, the services, recent logs and the version in one text file, to read and then attach to a bug report or forum post."; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    Button { text: "Make a problem report"; enabled: !root.rec-busy; clicked => { root.rec-report() } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.rec-status; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    Button { text: "Make a new recovery key"; enabled: !root.rec-busy; clicked => { root.rec-new-key() } }
+                }
+                if root.rec-key != "": HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.rec-key; font-family: Fonts.mono; font-size: 16px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; accessible-label: "Recovery key " + root.rec-key; }
+                    Button { text: "Save to a file…"; clicked => { root.rec-save-key() } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Start over: remove every account, everyone's files, the programs and settings, and keep Transom (no reinstall). For passing the computer on, or a fresh start."; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                    if root.so-step == 0: Button { text: "Start over…"; enabled: !root.rec-busy; clicked => { root.so-step = 1; } }
+                }
+                if root.so-step == 1: Rectangle {
+                    border-radius: 6px;
+                    background: #c42b1c30;
+                    height: so1.preferred-height;
+                    so1 := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        Text { text: "Everything goes: every account and everyone's files (Documents, Pictures, Desktop), the programs and games installed, Wi-Fi networks and settings. Copy off what you want to keep first; the files are deleted, not securely erased."; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                        Button { text: "Remove everything"; clicked => { root.so-step = 2; } }
+                        Button { text: "Cancel"; clicked => { root.so-step = 0; } }
+                    }
+                }
+                if root.so-step == 2: Rectangle {
+                    border-radius: 6px;
+                    background: #c42b1c30;
+                    height: so2.preferred-height;
+                    so2 := VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+                        Text { text: "The new first account (an administrator), to sign in with after the restart:"; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LineEdit { placeholder-text: "Account name"; text <=> root.so-name; }
+                            LineEdit { placeholder-text: "Full name"; text <=> root.so-full; }
+                            LineEdit { placeholder-text: "Password"; input-type: InputType.password; text <=> root.so-pw; }
+                            LineEdit { placeholder-text: "Password again"; input-type: InputType.password; text <=> root.so-pw2; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            Button { text: "Start over now (restarts)"; primary: true; enabled: !root.rec-busy && root.so-name != "" && root.so-pw != "" && root.so-pw == root.so-pw2; clicked => { root.rec-start-over() } }
+                            Button { text: "Cancel"; clicked => { root.so-step = 0; root.so-pw = ""; root.so-pw2 = ""; } }
+                        }
+                    }
+                }
+                if root.rec-note != "": Text { text: root.rec-note; wrap: word-wrap; color: Palette.accent-background; }
+            }
+
+            if root.page != root.accounts-page && root.page != root.personal-page && root.page != root.display-page && root.page != root.mouse-page && root.page != root.printers-page && root.page != root.wifi-page: HorizontalLayout {
+                spacing: 8px;
+                height: 34px;
+                Text { text: root.summary; vertical-alignment: center; font-size: 12px; color: Palette.foreground.transparentize(0.3); wrap: word-wrap; horizontal-stretch: 1; }
+                Button { text: "Undo"; enabled: root.pending-count > 0; clicked => { root.undo() } }
+                Button { text: root.pending-count > 1 ? "Apply " + root.pending-count + " changes" : "Apply"; primary: true; enabled: root.pending-count > 0; clicked => { root.apply() } }
+            }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 460px;
+            height: msg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            msg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Settings"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss() } }
+                }
+            }
+        }
+    }
+}

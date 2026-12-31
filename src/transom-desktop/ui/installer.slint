@@ -1,0 +1,227 @@
+// Installing Transom (roadmap step 13): from the live disc onto a disk, in
+// a few steps.
+
+import { Button, LineEdit, ListView, CheckBox, ComboBox, Palette } from "std-widgets.slint";
+import { Fonts, Blocker } from "common.slint";
+
+export struct DiskRow {
+    name: string,
+    detail: string,
+    // Free space beside its partitions ("120 GB"), or empty.
+    free: string,
+}
+
+component Choice inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> chosen;
+    callback clicked();
+    height: 76px;
+    border-radius: 6px;
+    border-width: chosen ? 2px : 1px;
+    border-color: chosen ? Palette.accent-background : Palette.border;
+    background: t.has-hover ? Palette.alternate-background : transparent;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 2px;
+        alignment: center;
+        Text { text: root.title; font-weight: 600; font-size: 15px; }
+        Text { text: root.text; font-size: 12px; color: Palette.foreground.transparentize(0.3); wrap: word-wrap; }
+    }
+    t := TouchArea { clicked => { root.clicked() } }
+}
+
+export component InstallerWindow inherits Window {
+    // 0 welcome, 1 disk, 2 kind, 3 region, 4 names, 5 summary, 6 installing, 7 done.
+    in-out property <int> step;
+    in property <[DiskRow]> disks;
+    in-out property <int> disk: -1;
+    in-out property <int> kind: 0;
+    in property <[string]> zones;
+    in-out property <int> zone;
+    in property <[string]> layouts;
+    in-out property <int> layout;
+    in-out property <string> hostname: "transom";
+    in-out property <string> full-name;
+    in-out property <string> account;
+    in-out property <string> password;
+    in-out property <string> password2;
+    in-out property <bool> encrypt;
+    in-out property <bool> nonfree: true;
+    in-out property <bool> beside;
+    in-out property <string> passphrase;
+    in-out property <string> passphrase2;
+    in property <string> problem;
+    in property <string> summary;
+    in property <string> message;
+    // The recovery key made at installation (R15), shown on the last step.
+    in property <string> rec-key;
+    callback save-key();
+    // Reset a password (step 8, R15): on the Transom installed on a disk here.
+    callback reset();
+    callback next();
+    callback back();
+    callback full-name-edited(string);
+    callback restart();
+    callback dismiss();
+
+    title: "Install Transom";
+    preferred-width: 760px;
+    preferred-height: 540px;
+    min-width: 600px;
+    min-height: 480px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        Text {
+            font-size: 24px;
+            font-weight: 600;
+            text: root.step == 0 ? "Install Transom" : root.step == 1 ? "Which disk?" : root.step == 2 ? "What is this computer for?" : root.step == 3 ? "Time zone and keyboard" : root.step == 4 ? "Names and your account" : root.step == 5 ? "Ready to install" : root.step == 6 ? "Installing…" : root.step == 8 ? "Reset a password" : "Transom is installed";
+        }
+
+        if root.step == 0: VerticalLayout {
+            spacing: 10px;
+            Text { wrap: word-wrap; text: "This puts Transom™ on a disk of this computer, so it starts without the disc or USB stick. You choose the disk, what the computer is for, its name and your account."; }
+            Text { wrap: word-wrap; text: "The disk you choose is erased (everything on it is lost) unless Transom goes in its free space. Transom needs 16 GB at least."; font-weight: 600; }
+            Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.35); text: "To keep Windows or another system, make 16 GB of free space on its disk first (Windows: Disk Management, Shrink Volume); Transom can then go beside it, on a UEFI PC."; }
+            // Said up front (the maintainer, 2026-12-10): nobody can say
+            // they weren't told.
+            Rectangle {
+                border-radius: 6px;
+                background: #f0a03030;
+                height: ac.preferred-height;
+                ac := VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    Text { wrap: word-wrap; font-weight: 600; text: "Games with anti-cheat"; }
+                    Text { wrap: word-wrap; text: "Games whose anti-cheat runs as a Windows kernel driver (Valorant, Fortnite, Call of Duty and many other online games), or whose makers block Wine and Proton, can't be played on Transom, and Transom can't change that. Check yours first at areweanticheatyet.com."; }
+                }
+            }
+            Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.35); text: "Transom is in English for now. Dates, times and numbers follow the region you choose, and keyboards for other languages work."; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Reset a password on this computer…"; clicked => { root.step = 8; } }
+            }
+            Text { wrap: word-wrap; font-size: 12px; color: Palette.foreground.transparentize(0.35); text: "For Transom already installed here, when its password is forgotten and there is no recovery key."; }
+        }
+
+        if root.step == 8: GridLayout {
+            spacing: 10px;
+            Row { Text { colspan: 2; wrap: word-wrap; text: "Gives an account of the Transom installed on this computer a new password. Its saved passwords (in the browser) can't be read afterwards. Anyone with this USB stick and the computer can do this, as with Windows: an encrypted computer is safe from it without its passphrase."; } }
+            Row { Text { text: "Account name"; vertical-alignment: center; } LineEdit { text <=> root.account; placeholder-text: "lower-case, like robin"; } }
+            Row { Text { text: "New password"; vertical-alignment: center; } LineEdit { text <=> root.password; input-type: InputType.password; placeholder-text: "At least 8 characters"; } }
+            Row { Text { text: "New password again"; vertical-alignment: center; } LineEdit { text <=> root.password2; input-type: InputType.password; } }
+            Row { Text { text: "Passphrase"; vertical-alignment: center; } LineEdit { text <=> root.passphrase; input-type: InputType.password; placeholder-text: "Only if its files are encrypted"; } }
+            Row { Rectangle { } Text { wrap: word-wrap; text: root.summary; } }
+        }
+
+        if root.step == 1: VerticalLayout {
+            spacing: 8px;
+            Text { wrap: word-wrap; text: root.beside && root.disk >= 0 && root.disks[root.disk].free != "" ? "The partitions on the disk are kept: Transom goes in its free space." : "Everything on the disk you choose is erased."; }
+            ListView {
+                for d[i] in root.disks: Rectangle {
+                    height: 54px;
+                    border-radius: 6px;
+                    background: root.disk == i ? Palette.selection-background.transparentize(0.65) : dt.has-hover ? Palette.alternate-background : transparent;
+                    VerticalLayout {
+                        padding-left: 12px;
+                        alignment: center;
+                        Text { text: d.name; font-weight: 600; }
+                        Text { text: d.detail; font-size: 12px; color: Palette.foreground.transparentize(0.35); }
+                    }
+                    dt := TouchArea { clicked => { root.disk = i; } }
+                }
+            }
+            if root.disks.length == 0: Text { text: "No disk of 16 GB or more was found."; }
+            if root.disk >= 0 && root.disks[root.disk].free != "": CheckBox {
+                text: "Keep what is on this disk (Windows or another system): install in its " + root.disks[root.disk].free + " of free space";
+                checked <=> root.beside;
+            }
+        }
+
+        if root.step == 2: VerticalLayout {
+            spacing: 10px;
+            Choice { title: "Desktop"; text: "For using at the computer: the desktop, programs, games."; chosen: root.kind == 0; clicked => { root.kind = 0; } }
+            Choice { title: "Server"; text: "Serves other computers (files, media, web, game servers), with no desktop: reached over the network."; chosen: root.kind == 1; clicked => { root.kind = 1; } }
+            Choice { title: "Both"; text: "The desktop, and server roles switched on in Settings as you need them."; chosen: root.kind == 2; clicked => { root.kind = 2; } }
+            CheckBox { text: "Use manufacturer drivers and firmware (closed source, free of charge; most PCs need them for graphics, Wi-Fi or sound)"; checked <=> root.nonfree; }
+        }
+
+        if root.step == 3: GridLayout {
+            spacing: 10px;
+            Row { Text { text: "Time zone"; vertical-alignment: center; } ComboBox { model: root.zones; current-index <=> root.zone; } }
+            Row { Text { text: "Keyboard"; vertical-alignment: center; } ComboBox { model: root.layouts; current-index <=> root.layout; } }
+            Row { Rectangle { } Text { wrap: word-wrap; color: Palette.foreground.transparentize(0.35); text: "Both can be changed later in Settings (System)."; } }
+        }
+
+        if root.step == 4: GridLayout {
+            spacing: 10px;
+            Row { Text { text: "Computer name"; vertical-alignment: center; } LineEdit { text <=> root.hostname; } }
+            Row { Text { text: "Your name"; vertical-alignment: center; } LineEdit { text <=> root.full-name; placeholder-text: "Shown at sign-in"; edited(t) => { root.full-name-edited(t) } } }
+            Row { Text { text: "Account name"; vertical-alignment: center; } LineEdit { text <=> root.account; placeholder-text: "lower-case, like robin"; } }
+            Row { Text { text: "Password"; vertical-alignment: center; } LineEdit { text <=> root.password; input-type: InputType.password; placeholder-text: "At least 8 characters"; } }
+            Row { Text { text: "Password again"; vertical-alignment: center; } LineEdit { text <=> root.password2; input-type: InputType.password; } }
+            Row { Rectangle { } CheckBox { text: "Encrypt my files and settings (asks for a passphrase at every start)"; checked <=> root.encrypt; } }
+            Row { Text { text: "Passphrase"; vertical-alignment: center; } LineEdit { text <=> root.passphrase; input-type: InputType.password; enabled: root.encrypt; placeholder-text: root.encrypt ? "At least 8 characters; without it the data can't be read" : ""; } }
+            Row { Text { text: "Passphrase again"; vertical-alignment: center; } LineEdit { text <=> root.passphrase2; input-type: InputType.password; enabled: root.encrypt; } }
+        }
+
+        if root.step == 5 || root.step == 7: Text { wrap: word-wrap; text: root.summary; }
+        if root.step == 7 && root.rec-key != "": Rectangle {
+            border-radius: 6px;
+            background: Palette.alternate-background;
+            height: rk.preferred-height;
+            rk := VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text { wrap: word-wrap; font-weight: 600; text: "Your recovery key"; }
+                Text { text: root.rec-key; font-family: Fonts.mono; font-size: 18px; font-weight: 600; accessible-label: "Recovery key " + root.rec-key; }
+                Text { wrap: word-wrap; text: "If you forget your password, the sign-in screen's Forgot password takes this key. Write it down or save it to a USB drive (not this one), and keep it apart from the computer. It isn't shown again; Settings can make a new one."; }
+                HorizontalLayout { alignment: start; Button { text: "Save to a file…"; clicked => { root.save-key() } } }
+            }
+        }
+
+        if root.step == 6: Text { wrap: word-wrap; text: "Copying Transom to the disk and setting it up. This takes a few minutes; don't switch off the computer."; }
+
+        Rectangle { }
+
+        if root.problem != "": Text { text: root.problem; color: #c42b1c; wrap: word-wrap; }
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: end;
+            if root.step > 0 && root.step < 6: Button { text: "Back"; clicked => { root.back() } }
+            if root.step == 8: Button { text: "Back"; clicked => { root.step = 0; root.password = ""; root.password2 = ""; root.passphrase = ""; } }
+            if root.step == 8: Button { text: "Reset password"; primary: true; enabled: root.account != "" && root.password != "" && root.password == root.password2; clicked => { root.reset() } }
+            if root.step < 5: Button { text: "Next"; primary: true; clicked => { root.next() } }
+            if root.step == 5: Button { text: "Install"; primary: true; clicked => { root.next() } }
+            if root.step == 7: Button { text: "Restart"; primary: true; clicked => { root.restart() } }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Rectangle {
+            width: 460px;
+            height: msg.preferred-height;
+            background: Palette.background;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Palette.border;
+            msg := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Install Transom"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss() } }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "transom-protocols"
+description = "Transom's private Wayland protocols (compositor and desktop shell)"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+server = ["dep:wayland-server", "wayland-protocols/server"]
+client = ["dep:wayland-client", "wayland-protocols/client"]
+
+[dependencies]
+wayland-backend = "0.3"
+wayland-scanner = "0.31"
+wayland-server = { version = "0.31", optional = true }
+wayland-client = { version = "0.31", optional = true }
+bitflags = "2"
+# transom-capture-v1 hands out ext-image-capture-source objects (staging).
+wayland-protocols = { version = "0.32.4", features = ["staging"] }

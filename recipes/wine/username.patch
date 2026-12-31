@@ -1,0 +1,74 @@
+--- a/dlls/advapi32/advapi.c
++++ b/dlls/advapi32/advapi.c
+@@ -30,6 +30,7 @@
+ #include "winternl.h"
+ #include "winerror.h"
+ #include "wincred.h"
++#include "lmcons.h"
+ #include "wct.h"
+ #include "perflib.h"
+ 
+@@ -40,34 +41,49 @@
+ WINE_DEFAULT_DEBUG_CHANNEL(advapi);
+ 
+ /******************************************************************************
+- * GetUserNameA [ADVAPI32.@]
++ * GetUserNameW [ADVAPI32.@]
++ *
++ * The name of the Wine profile (WINEUSERNAME, from $USER), rather than
++ * Proton's fixed "steamuser": Transom runs programs as "User".
+  */
+-BOOL WINAPI GetUserNameA( LPSTR name, LPDWORD size )
++BOOL WINAPI GetUserNameW( LPWSTR name, LPDWORD size )
+ {
+-    static const char steamuserA[] = {'s','t','e','a','m','u','s','e','r',0};
+-    if(*size < ARRAY_SIZE(steamuserA)){
++    WCHAR buffer[UNLEN + 1];
++    DWORD len = GetEnvironmentVariableW( L"WINEUSERNAME", buffer, ARRAY_SIZE(buffer) );
++
++    if (!len || len >= ARRAY_SIZE(buffer))
++    {
++        lstrcpyW( buffer, L"User" );
++        len = lstrlenW( buffer );
++    }
++    if (*size < len + 1)
++    {
+         SetLastError( ERROR_INSUFFICIENT_BUFFER );
+-        *size = ARRAY_SIZE(steamuserA);
++        *size = len + 1;
+         return FALSE;
+     }
+-    memcpy(name, steamuserA, sizeof(steamuserA));
+-    *size = ARRAY_SIZE(steamuserA);
++    memcpy( name, buffer, (len + 1) * sizeof(WCHAR) );
++    *size = len + 1;
+     return TRUE;
+ }
+ 
+ /******************************************************************************
+- * GetUserNameW [ADVAPI32.@]
++ * GetUserNameA [ADVAPI32.@]
+  */
+-BOOL WINAPI GetUserNameW( LPWSTR name, LPDWORD size )
++BOOL WINAPI GetUserNameA( LPSTR name, LPDWORD size )
+ {
+-    static const WCHAR steamuserW[] = {'s','t','e','a','m','u','s','e','r',0};
+-    if(*size < ARRAY_SIZE(steamuserW)){
++    WCHAR buffer[UNLEN + 1];
++    DWORD len = ARRAY_SIZE(buffer), need;
++
++    if (!GetUserNameW( buffer, &len )) return FALSE;
++    need = WideCharToMultiByte( CP_ACP, 0, buffer, -1, NULL, 0, NULL, NULL );
++    if (*size < need)
++    {
+         SetLastError( ERROR_INSUFFICIENT_BUFFER );
+-        *size = ARRAY_SIZE(steamuserW);
++        *size = need;
+         return FALSE;
+     }
+-    memcpy(name, steamuserW, sizeof(steamuserW));
+-    *size = ARRAY_SIZE(steamuserW);
++    *size = WideCharToMultiByte( CP_ACP, 0, buffer, -1, name, *size, NULL, NULL );
+     return TRUE;
+ }
+ 

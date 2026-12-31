@@ -1,0 +1,197 @@
+// The markup window (transom-screenshot edit FILE): a snip with arrows,
+// rectangles, a highlighter, text and redaction (blur or black out), undo
+// and redo, Copy and Save, as Windows' Snipping Tool. The marks are drawn
+// into the picture by the program (screenshot/markup.rs); this shows it
+// and passes the pointer on in picture pixels.
+
+import { Button, LineEdit, Palette } from "std-widgets.slint";
+import { Fonts } from "common.slint";
+
+component MarkTool inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> tip;
+    callback clicked();
+    height: 32px;
+    min-width: label.preferred-width + 20px;
+    border-radius: 4px;
+    background: !root.enabled ? transparent : root.on ? Palette.selection-background.transparentize(0.6) : t.pressed ? Palette.alternate-background.darker(0.1) : t.has-hover ? Palette.alternate-background : transparent;
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Palette.foreground : Palette.foreground.transparentize(0.6);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    t := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked() }
+    }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> fill;
+    in property <bool> on;
+    callback clicked();
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.fill;
+    border-width: root.on ? 3px : 1px;
+    border-color: root.on ? Palette.accent-background : Palette.border;
+    TouchArea { clicked => { root.clicked() } }
+}
+
+export component MarkupWindow inherits Window {
+    in property <image> picture;
+    in property <int> picture-width;
+    in property <int> picture-height;
+    // 0 arrow, 1 rectangle, 2 highlighter, 3 text, 4 blur, 5 black out.
+    in-out property <int> tool: 0;
+    // 0 red, 1 yellow, 2 blue, 3 black, 4 white.
+    in-out property <int> colour: 0;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <string> heading;
+    in property <string> status;
+    // Typing a text mark: where (picture pixels) and the box shown.
+    in-out property <bool> typing;
+    in property <float> type-x;
+    in property <float> type-y;
+    in-out property <string> typed;
+
+    callback press(float, float);
+    callback drag(float, float);
+    callback release(float, float);
+    callback text-done(string);
+    callback undo();
+    callback redo();
+    callback copy();
+    callback save();
+    callback key(string, bool, bool) -> bool;
+
+    title: root.heading + " - Snipping Tool";
+    preferred-width: 1000px;
+    preferred-height: 680px;
+    min-width: 560px;
+    min-height: 360px;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    background: Palette.background;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (root.typing) { return reject; }
+            if (root.key(e.text, e.modifiers.control, e.modifiers.shift)) { return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 2px;
+                    alignment: start;
+                    MarkTool { text: "Arrow"; on: root.tool == 0; clicked => { root.tool = 0; } }
+                    MarkTool { text: "Rectangle"; on: root.tool == 1; clicked => { root.tool = 1; } }
+                    MarkTool { text: "Highlighter"; on: root.tool == 2; clicked => { root.tool = 2; } }
+                    MarkTool { text: "Text"; on: root.tool == 3; clicked => { root.tool = 3; } }
+                    Rectangle { width: 8px; }
+                    MarkTool { text: "Blur"; on: root.tool == 4; clicked => { root.tool = 4; } }
+                    MarkTool { text: "Black out"; on: root.tool == 5; clicked => { root.tool = 5; } }
+                    Rectangle { width: 8px; }
+                    MarkTool { text: "Pen"; on: root.tool == 6; clicked => { root.tool = 6; } }
+                    Rectangle { width: 12px; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        padding-top: 10px;
+                        padding-bottom: 10px;
+                        Swatch { fill: #e81123; on: root.colour == 0; clicked => { root.colour = 0; } }
+                        Swatch { fill: #ffd400; on: root.colour == 1; clicked => { root.colour = 1; } }
+                        Swatch { fill: #0078d4; on: root.colour == 2; clicked => { root.colour = 2; } }
+                        Swatch { fill: #000000; on: root.colour == 3; clicked => { root.colour = 3; } }
+                        Swatch { fill: #ffffff; on: root.colour == 4; clicked => { root.colour = 4; } }
+                    }
+                    Rectangle { width: 12px; }
+                    MarkTool { text: "Undo"; enabled: root.can-undo; clicked => { root.undo() } }
+                    MarkTool { text: "Redo"; enabled: root.can-redo; clicked => { root.redo() } }
+                    Rectangle { width: 12px; }
+                    MarkTool { text: "Copy"; clicked => { root.copy() } }
+                    MarkTool { text: "Save"; clicked => { root.save() } }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+            }
+
+            area := Rectangle {
+                background: Palette.alternate-background;
+                clip: true;
+                // Fitted, never enlarged.
+                property <float> k: min(1.0, min((self.width - 16px) / max(1px, root.picture-width * 1px), (self.height - 16px) / max(1px, root.picture-height * 1px)));
+                property <length> shown-w: root.picture-width * 1px * self.k;
+                property <length> shown-h: root.picture-height * 1px * self.k;
+                property <length> ox: (self.width - self.shown-w) / 2;
+                property <length> oy: (self.height - self.shown-h) / 2;
+                Image {
+                    x: area.ox;
+                    y: area.oy;
+                    width: area.shown-w;
+                    height: area.shown-h;
+                    source: root.picture;
+                    image-rendering: smooth;
+                }
+                TouchArea {
+                    mouse-cursor: crosshair;
+                    pointer-event(e) => {
+                        if (e.button != PointerEventButton.left) { return; }
+                        if (e.kind == PointerEventKind.down) {
+                            root.press((self.mouse-x - area.ox) / area.k / 1px, (self.mouse-y - area.oy) / area.k / 1px);
+                        }
+                        if (e.kind == PointerEventKind.up) {
+                            root.release((self.mouse-x - area.ox) / area.k / 1px, (self.mouse-y - area.oy) / area.k / 1px);
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            root.drag((self.mouse-x - area.ox) / area.k / 1px, (self.mouse-y - area.oy) / area.k / 1px);
+                        }
+                    }
+                }
+                if root.typing: Rectangle {
+                    x: area.ox + root.type-x * area.k * 1px;
+                    y: area.oy + root.type-y * area.k * 1px;
+                    width: 260px;
+                    height: 34px;
+                    box := LineEdit {
+                        width: parent.width;
+                        placeholder-text: "Type, then Enter";
+                        text <=> root.typed;
+                        // The window's keys again (Ctrl+S, Ctrl+Z ...): the
+                        // box goes, and the keyboard with it otherwise.
+                        accepted(t) => { root.text-done(t); keys.focus(); }
+                        key-pressed(e) => {
+                            if (e.text == Key.Escape) { root.typing = false; keys.focus(); return accept; }
+                            reject
+                        }
+                    }
+                    init => { box.focus(); }
+                }
+            }
+
+            Rectangle {
+                height: 26px;
+                Text {
+                    x: 10px;
+                    text: root.status;
+                    color: Palette.foreground.transparentize(0.3);
+                    vertical-alignment: center;
+                    overflow: elide;
+                    width: parent.width - 20px;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "transom-volumes"
+description = "Transom's drive letters: mounts other volumes (USB sticks, partitions, discs) as D:, E: ... (design 2.4)"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-config = { path = "../transom-config" }
+transom-ini.workspace = true

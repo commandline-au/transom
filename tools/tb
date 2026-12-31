@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# tb: runs Transom's build tools inside the build container.
+#
+#   tools/tb container                build the build container (build/Dockerfile)
+#   tools/tb tools                    compile tbuild and tvm, running their unit tests
+#   tools/tb build <recipe>... [--force|--verify|--tests|--resume]
+#                                     build recipes, dependencies first
+#                                     (flags apply to the named recipes only)
+#   tools/tb image <name>             build image/<name>.ini into an ISO, copied to out/
+#   tools/tb test <test.ini|folder>...  boot builds in QEMU and check them
+#   tools/tb dev <recipe> <command>...  run a command (e.g. cargo build) in the
+#                                     repository, mounted read-write, with the
+#                                     recipe's dependencies unpacked; for working
+#                                     on Transom's own programs between recipe builds
+#   tools/tb shell                    a shell in the build container
+#   tools/tb exec <command>...        run one command in the build container
+#   tools/tb <command>                anything else goes to tbuild:
+#                                     list, fetch, upstream, arch, hash,
+#                                     sources <image> (out/<image>-sources)
+#
+# The repository is mounted read-only at /src; build trees, caches and results
+# live in $TRANSOM_WORK (default ~/transom-work, on WSL's own ext4 disk).
+set -euo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="${TRANSOM_WORK:-$HOME/transom-work}"
+IMAGE=transom-build
+# Tests run in the test image: the build image and what only tests need
+# (build/Dockerfile.test), never seen by recipe builds.
+TEST_IMAGE=transom-test
+BIN=/work/target/release
+mkdir -p "$WORK/sign"
+
+tty_flag=()
+if [ -t 0 ] && [ -t 1 ]; then tty_flag=(-t); fi
+
+# Transom's sister projects with recipes here (Jalousie, docs/browser.md; Quill),
+# next to this repository, are mounted read-only at /projects/<name>.
+# Their git repositories belong to the Windows user, not the container's
+# root, so git is told to trust them.
+projects=()
+for p in Jalousie Quill; do
+  if [ -d "$REPO/../$p/.git" ]; then projects+=(-v "$(cd "$REPO/../$p" && pwd)":"/projects/$p":ro); fi
+done
+projects+=(-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*')
+
+# Which keys sign (docs/updates.md, Signing keys), if not the development ones,
+# and the serial an image gets if not its commit's time.
+keys=()
+for k in TRANSOM_UPDATE_KEY TRANSOM_SECUREBOOT_KEY TRANSOM_MODULE_KEY TRANSOM_SERIAL; do
+  if [ -n "${!k:-}" ]; then keys+=(-e "$k=${!k}"); fi
+done
+
+# A project built on Transom but kept apart from it (its own recipes/ and
+# image/): TRANSOM_EXTRA names its folder.
+if [ -n "${TRANSOM_EXTRA:-}" ]; then
+  keys+=(-v "$(cd "$TRANSOM_EXTRA" && pwd)":/extra:ro -e TRANSOM_EXTRA=/extra)
+fi
+
+in_container() {
+  docker run --rm -i "${tty_flag[@]}" --device /dev/kvm \
+    -v "$REPO":/src:ro -v "$WORK":/work "${projects[@]}" \
+    -e TRANSOM_SRC=/src -e TRANSOM_WORK=/work -e CARGO_HOME=/work/cargo ${TRANSOM_JOBS:+-e TRANSOM_JOBS="$TRANSOM_JOBS"} "${keys[@]}" \
+    "$IMAGE" "$@"
+}
+
+# Paths given relative to the repository are passed as /src/... paths.
+to_container_path() {
+  if [ -e "$REPO/$1" ]; then echo "/src/$1"; else echo "$1"; fi
+}
+
+case "${1:-help}" in
+  container)
+    shift
+    docker build -t "$IMAGE" "$@" "$REPO/build"
+    docker build -t "$TEST_IMAGE" -f "$REPO/build/Dockerfile.test" "$REPO/build" ;;
+  image)
+    shift
+    in_container "$BIN/tbuild" image "$@"
+    # Only the image just built, beside the definition it came from.
+    name="$1"; from="$REPO"
+    if [ ! -e "$REPO/image/$name.ini" ] && [ -n "${TRANSOM_EXTRA:-}" ]; then from="$TRANSOM_EXTRA"; fi
+    iso=$(sed -n 's/^name *= *//p' "$from/image/$name.ini" | head -n 1)
+    mkdir -p "$from/out"
+    cp -f "$WORK/out/$iso"*.iso "$from/out/" ;;
+  tools)
+    # Cargo writes Cargo.lock, so this command mounts the repository read-write.
+    docker run --rm -i "${tty_flag[@]}" -v "$REPO":/src -v "$WORK":/work -e CARGO_HOME=/work/cargo "$IMAGE" \
+      bash -c 'cd /src && cargo test --release --target-dir /work/target -q && cargo build --release --target-dir /work/target' ;;
+  build)
+    shift
+    flags=(); names=()
+    for a in "$@"; do
+      case "$a" in --*) flags+=("$a") ;; *) names+=("$a") ;; esac
+    done
+    [ ${#names[@]} -gt 0 ] || { echo "tb build: name at least one recipe" >&2; exit 2; }
+    order=$(in_container "$BIN/tbuild" order "${names[@]}")
+    for r in $order; do
+      f=()
+      for n in "${names[@]}"; do
+        if [ "$n" = "$r" ]; then f=("${flags[@]}"); fi
+      done
+      in_container "$BIN/tbuild" build-one "$r" "${f[@]}"
+    done ;;
+  test)
+    shift
+    args=()
+    for a in "$@"; do args+=("$(to_container_path "$a")"); done
+    IMAGE="$TEST_IMAGE" in_container "$BIN/tvm" run "${args[@]}" ;;
+  dev)
+    shift
+    recipe="$1"; shift
+    docker run --rm -i "${tty_flag[@]}" --device /dev/kvm -v "$REPO":/src -v "$WORK":/work \
+      -e TRANSOM_SRC=/src -e TRANSOM_WORK=/work -e CARGO_HOME=/work/cargo -w /src "$IMAGE" \
+      bash -c '"$0" deps "$1" >/dev/null && shift && exec "$@"' "$BIN/tbuild" "$recipe" "$@" ;;
+  shell)
+    in_container bash ;;
+  exec)
+    shift
+    in_container "$@" ;;
+  help | -h | --help)
+    sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' ;;
+  *)
+    in_container "$BIN/tbuild" "$@" ;;
+esac

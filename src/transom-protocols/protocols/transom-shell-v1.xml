@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="transom_shell_v1">
+  <copyright>
+    Copyright 2026 the Transom authors. GPL-3.0-or-later.
+  </copyright>
+
+  <interface name="transom_shell_v1" version="1">
+    <description summary="the compositor and the desktop shell">
+      What passes between transom-compositor and transom-shell (the
+      taskbar, start menu and tray) that standard protocols don't cover.
+      Only the shell may bind it.
+
+      The window list itself uses wlr-foreign-toplevel-management.
+    </description>
+
+    <event name="action">
+      <description summary="a shell action was asked for">
+        The user pressed a key the shell answers: "start" (the Windows key
+        alone), "search" (Windows+S), "run" (Windows+R), "notifications"
+        (Windows+N), "quick-settings" (Windows+A).
+      </description>
+      <arg name="name" type="string"/>
+    </event>
+
+    <event name="pointer_outside">
+      <description summary="a click landed outside the shell">
+        A pointer button was pressed over a window or anything else that
+        isn't the shell. The shell closes its open menus, as Windows does.
+      </description>
+    </event>
+
+    <request name="sign_out">
+      <description summary="end the session">
+        The compositor closes every window and exits; sign-in follows.
+      </description>
+    </request>
+
+    <request name="lock">
+      <description summary="lock the screen">Shows the lock screen (Windows+L).</description>
+    </request>
+
+    <request name="show_desktop">
+      <description summary="minimise everything, or bring it back">
+        Windows+D and the corner of the taskbar.
+      </description>
+    </request>
+
+    <request name="launching">
+      <description summary="a program is starting">
+        The shell started a program (start menu, taskbar, search, Run).
+        Until a new window appears, or for a few seconds, the pointer shows
+        that the computer is busy (Windows' "working in background"
+        pointer), so a slow start doesn't look like a lost click.
+      </description>
+    </request>
+
+    <request name="snip">
+      <description summary="open the snip bar">
+        The start menu's Snipping Tool: the snip view opens, as
+        Windows+Shift+S opens it.
+      </description>
+    </request>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="paste" since="1">
+      <description summary="paste into the window with the keyboard">
+        Clipboard history (Windows+V) and the emoji panel (Windows+.) put
+        what was chosen on the clipboard and close; then the window that
+        had the keyboard gets Ctrl+V, as on Windows. The compositor waits
+        a moment, so the keyboard is back with that window first.
+      </description>
+    </request>
+
+    <request name="alarm" since="1">
+      <description summary="an alarm or timer is ringing">
+        The shell rings the Clock app's alarms and timers (R16). While the
+        lock screen is up, the compositor shows the text there with Dismiss
+        and, when snooze isn't 0, Snooze; the answer comes back as
+        alarm_answer. An empty text: nothing rings any more.
+      </description>
+      <arg name="text" type="string"/>
+      <arg name="snooze" type="uint"/>
+    </request>
+
+    <event name="alarm_answer" since="1">
+      <description summary="the lock screen's answer to a ringing alarm">
+        "snooze" or "dismiss", pressed on the lock screen.
+      </description>
+      <arg name="answer" type="string"/>
+    </event>
+  </interface>
+</protocol>

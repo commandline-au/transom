@@ -1,0 +1,4 @@
+# /dev/ntsync: Windows-style synchronisation objects in the kernel, which
+# Wine uses for speed. Each program that opens it gets objects of its own,
+# so every account may (games, and game servers under Wine).
+KERNEL=="ntsync", MODE="0666"

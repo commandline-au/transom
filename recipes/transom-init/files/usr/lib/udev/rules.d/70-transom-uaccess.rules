@@ -1,0 +1,46 @@
+# Devices the person at the computer may use while their desktop session runs
+# on the console (see docs/hardware.md, Device access). Tagged here; access is
+# given by 73-transom-uaccess.rules and by transom-login at sign-in.
+# Based on systemd's 70-uaccess.rules, with fewer device kinds. The display
+# itself (DRM card*) and keyboards and mice are not here: the compositor
+# opens them through seatd, and no program may read keys directly.
+
+ACTION=="remove", GOTO="transom_uaccess_end"
+ENV{MAJOR}=="", GOTO="transom_uaccess_end"
+
+# Sound cards, webcams and TV tuners.
+SUBSYSTEM=="sound", TAG+="uaccess", OPTIONS+="static_node=snd/timer", OPTIONS+="static_node=snd/seq"
+SUBSYSTEM=="video4linux", TAG+="uaccess"
+SUBSYSTEM=="media", TAG+="uaccess"
+SUBSYSTEM=="dvb", TAG+="uaccess"
+
+# CD, DVD and Blu-ray drives (playing audio CDs, burning discs).
+SUBSYSTEM=="block", ENV{ID_CDROM}=="1", TAG+="uaccess"
+SUBSYSTEM=="scsi_generic", SUBSYSTEMS=="scsi", ATTRS{type}=="4|5", TAG+="uaccess"
+
+# Game controllers: their input devices, and virtual controllers (uinput,
+# used by Steam Input to present one controller as another).
+SUBSYSTEM=="input", ENV{ID_INPUT_JOYSTICK}=="?*", TAG+="uaccess"
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# Raw HID access for game controllers only (Steam and SDL read gyros,
+# touchpads and lights this way): Valve, Sony, Nintendo, Xbox controllers,
+# 8BitDo, PowerA, Hori, Nacon, Razer controllers, over USB (idVendor) and
+# Bluetooth (KERNELS is bus:VENDOR:PRODUCT.n). Never keyboards: raw access
+# to a keyboard would let a program read typed passwords.
+KERNEL=="hidraw*", ATTRS{idVendor}=="28de|054c|057e|2dc8|20d6|0f0d|146b", TAG+="uaccess"
+KERNEL=="hidraw*", KERNELS=="*:28DE:*|*:054C:*|*:057E:*|*:2DC8:*|*:20D6:*|*:0F0D:*|*:146B:*", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="045e", ATTRS{idProduct}=="028e|028f|02d1|02dd|02e0|02e3|02ea|02fd|0b00|0b05|0b12|0b13|0b20|0b22", TAG+="uaccess"
+KERNEL=="hidraw*", KERNELS=="*:045E:02E0.*|*:045E:02FD.*|*:045E:0B05.*|*:045E:0B13.*|*:045E:0B20.*|*:045E:0B22.*", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="1532", ENV{ID_INPUT_JOYSTICK}=="?*", TAG+="uaccess"
+
+# Wi-Fi and Bluetooth radio switches (flight mode).
+KERNEL=="rfkill", SUBSYSTEM=="misc", TAG+="uaccess"
+
+# Scanners (matched by SANE's rules), cameras that speak PTP, and security
+# keys (FIDO, matched by udev's 60-fido-id.rules) for browsers.
+ENV{libsane_matched}=="yes", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{ID_USB_INTERFACES}=="*:060101:*", TAG+="uaccess"
+ENV{ID_SECURITY_TOKEN}=="?*", TAG+="uaccess"
+
+LABEL="transom_uaccess_end"

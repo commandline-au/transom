@@ -1,0 +1,7 @@
+[externally-managed]
+Error=Transom's Python and its modules come from Transom's own packages;
+ pip can't change them.
+
+ To install other Python packages, create a virtual environment with
+ 'python -m venv path/to/venv', then use path/to/venv/bin/python and
+ path/to/venv/bin/pip.

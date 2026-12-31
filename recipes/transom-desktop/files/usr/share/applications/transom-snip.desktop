@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Snipping Tool
+Comment=Take a picture of part of the screen (Windows+Shift+S)
+Exec=transom-snip
+Icon=transom-snip
+Categories=Utility;Graphics;
+Keywords=screenshot;snip;capture;screen;picture;print screen;

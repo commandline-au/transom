@@ -1,0 +1,42 @@
+[package]
+name = "transom-desktop"
+description = "Transom's desktop shell and core apps (File Explorer, Terminal, Notepad, Task Manager) in one program"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+# Built with Slint under its GPL-3.0-only licence (see transom-ui).
+license = "GPL-3.0-or-later AND GPL-3.0-only"
+
+[dependencies]
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
+transom-ui = { path = "../transom-ui" }
+transom-config = { path = "../transom-config" }
+transom-ini.workspace = true
+libc = "0.2"
+transom-protocols = { path = "../transom-protocols", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+wayland-client = "0.31"
+# Terminal: the terminal emulation and the font rasteriser (as Slint uses).
+alacritty_terminal = "0.26"
+swash = "0.2"
+# The session bus: notifications and other programs' tray icons.
+zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
+# Photos: reading, editing and saving pictures.
+image = { version = "0.25.1", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+# transom-portal's screen sharing (docs/screen-sharing.md): the PipeWire
+# video stream it produces, the compositor's capture protocols, and GPU
+# buffers (dmabufs) for the frames.
+pipewire = { version = "0.10", features = ["v0_3_33"] }
+wayland-protocols = { version = "0.32.4", features = ["client", "staging", "unstable"] }
+gbm = { version = "0.18", default-features = false }
+# Answers from the capture thread to the portal's async D-Bus methods.
+async-channel = "2"
+# The weather widget: MET Norway's forecast (JSON).
+serde_json = "1"
+# Media Player (R14): playing video and music through GStreamer.
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+
+[build-dependencies]
+slint-build = "=1.18.1"

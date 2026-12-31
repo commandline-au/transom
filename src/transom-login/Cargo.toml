@@ -1,0 +1,11 @@
+[package]
+name = "transom-login"
+description = "Sign-in on a text console: asks transom-authd, then starts the user's session"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-config = { path = "../transom-config" }

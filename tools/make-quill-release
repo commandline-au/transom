@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# make-quill-release: Quill's Linux build, as Transom's quill recipe
+# installs it. Quill is closed source (its licence: free to use and to pass
+# on with Transom), so its builds are published as downloads and the recipe
+# fetches one by its hash: anyone can build the Transom image without
+# Quill's source (roadmap R16).
+#
+#   tools/make-quill-release [COMMIT]
+#
+# Builds Quill's checkout next to this repository (../Quill, mounted at
+# /projects/Quill) at COMMIT (default: its HEAD) in the build container, the
+# same way the recipe built it before R16, and writes
+# $WORK/out/quill-linux-x64-<commit>.tar.gz (one folder,
+# quill-linux-x64-<commit>/), printing its hash. Then:
+#   - put the file in $WORK/cache/sources (so builds here use it), and
+#   - at the release, attach it to the release named <commit> of
+#     github.com/commandline-au/quill (the recipe's url);
+#   - set the recipe's url, sha256 and version from the printed lines.
+set -euo pipefail
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="${TRANSOM_WORK:-$HOME/transom-work}"
+QUILL="$REPO/../Quill"
+commit=$(git -C "$QUILL" rev-parse "${1:-HEAD}")
+short=${commit:0:7}
+name="quill-linux-x64-$short"
+sdk=dotnet-sdk-10.0.404-linux-x64.tar.gz
+sdk_sha=c0610757a818fde4b960d27a0ac421f273068a05dc5ec7abafc01dbf84e9cb4d
+[ -f "$WORK/cache/sources/$sdk" ] || curl -fL --retry 3 -sS -o "$WORK/cache/sources/$sdk" "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/$sdk"
+echo "$sdk_sha  $WORK/cache/sources/$sdk" | sha256sum -c --quiet
+# The commit's time stamps every file, so the same commit gives the same archive.
+when=$(git -C "$QUILL" log -1 --format=%ct "$commit")
+"$REPO/tools/tb" exec bash -euo pipefail -c '
+    commit=$1; name=$2; when=$3; sdk=$4
+    b=/work/tmp/quill-release
+    rm -rf "$b"; mkdir -p "$b/dotnet" "$b/home" "$b/src"
+    tar -xzf "/work/cache/sources/$sdk" -C "$b/dotnet"
+    git -c safe.directory="*" -C /projects/Quill archive "$commit" | tar -x -C "$b/src"
+    export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
+        DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 HOME="$b/home" NUGET_PACKAGES="$b/nuget"
+    common="-c Release -r linux-x64 -p:Deterministic=true -p:ContinuousIntegrationBuild=true"
+    "$b/dotnet/dotnet" publish "$b/src/src/Quill.Transom" $common -o "$b/quill"
+    "$b/dotnet/dotnet" publish "$b/src/src/qllc" $common -p:PublishAot=true -p:InvariantGlobalization=true -o "$b/qllc"
+    "$b/dotnet/dotnet" publish "$b/src/src/Qupid.Transom" $common -o "$b/qupid"
+    "$b/dotnet/dotnet" publish "$b/src/src/Quill.Pages" $common -p:PublishAot=true -p:InvariantGlobalization=true -o "$b/pages"
+    o="$b/out/$name"
+    mkdir -p "$o"
+    install -m755 "$b/quill/quill" "$b/qllc/qllc" "$b/qupid/qupid" "$b/pages/quill-pages" "$o/"
+    install -m644 "$b/quill/libSkiaSharp.so" "$b/quill/libHarfBuzzSharp.so" "$b/quill/libe_sqlite3.so" "$o/"
+    # Quill Server Pages ready-made sites, the documentation (qupid F1),
+    # qupid'"'"'s icon, and the licence with the open-source parts it includes.
+    cp -a --no-preserve=ownership "$b/src/src/Quill.Pages/templates" "$o/pages-templates"
+    cp -a --no-preserve=ownership "$b/src/docs/site" "$o/docs"
+    install -m644 "$b/src/src/Qupid.Transom/Assets/qupid.png" "$b/src/LICENSE.txt" "$b/src/THIRD-PARTY-NOTICES.md" "$o/"
+    printf "Quill for Transom, built from commit %s\n" "$commit" > "$o/BUILD.txt"
+    tar --sort=name --mtime="@$when" --owner=0 --group=0 --numeric-owner -C "$b/out" -cf - "$name" | gzip -n -9 > "/work/out/$name.tar.gz"
+    rm -rf "$b"
+' _ "$commit" "$name" "$when" "$sdk"
+echo "url = https://github.com/commandline-au/quill/releases/download/$short/$name.tar.gz"
+echo "sha256 = $(sha256sum "$WORK/out/$name.tar.gz" | cut -d' ' -f1)"
+echo "file: $WORK/out/$name.tar.gz"

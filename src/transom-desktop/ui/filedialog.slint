@@ -1,0 +1,171 @@
+// The Open and Save as dialog shared by Transom's programs.
+
+import { Button, LineEdit, ComboBox, ListView, Palette } from "std-widgets.slint";
+import { Fonts } from "common.slint";
+
+export struct DialogEntry {
+    name: string,
+    kind: string,
+    modified: string,
+    size: string,
+    icon: image,
+    folder: bool,
+}
+
+export struct Place {
+    name: string,
+    icon: image,
+    location: string,
+}
+
+component PlaceRow inherits Rectangle {
+    in property <Place> place;
+    in property <bool> current;
+    callback clicked;
+    height: 32px;
+    border-radius: 4px;
+    background: current ? Palette.selection-background.transparentize(0.75) : touch.has-hover ? Palette.alternate-background : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        spacing: 8px;
+        Image { source: place.icon; width: 20px; height: 20px; y: (parent.height - self.height) / 2; }
+        Text { text: place.name; vertical-alignment: center; overflow: elide; }
+    }
+    touch := TouchArea { clicked => { root.clicked() } }
+}
+
+export component FileDialogWindow inherits Window {
+    in property <bool> saving;
+    // Choosing a folder (a slideshow's): Select folder takes the folder
+    // shown, or the one picked.
+    in property <bool> choosing-folder;
+    in-out property <string> location;
+    in property <[DialogEntry]> entries;
+    in property <[Place]> places;
+    in-out property <string> file-name;
+    in property <[string]> filters;
+    in-out property <int> filter-index;
+    in property <string> message;
+    in-out property <int> selected: -1;
+    callback navigate(string);
+    callback activate(int);
+    callback choose(int);
+    callback up();
+    callback accept();
+    callback cancel();
+    callback filter-changed(int);
+
+    title: saving ? "Save as" : choosing-folder ? "Select folder" : "Open";
+    preferred-width: 760px;
+    preferred-height: 480px;
+    min-width: 520px;
+    min-height: 340px;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    background: Palette.background;
+    forward-focus: name-edit;
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                root.cancel();
+                return EventResult.accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Button {
+                    text: "Up";
+                    clicked => { root.up() }
+                }
+                address := LineEdit {
+                    text: root.location;
+                    accepted(t) => { root.navigate(t) }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    width: 190px;
+                    alignment: start;
+                    for p in root.places: PlaceRow {
+                        place: p;
+                        current: p.location == root.location;
+                        clicked => { root.navigate(p.location) }
+                    }
+                }
+                Rectangle {
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    border-radius: 4px;
+                    ListView {
+                        for e[i] in root.entries: Rectangle {
+                            height: 30px;
+                            background: i == root.selected ? Palette.selection-background.transparentize(0.6) : row-touch.has-hover ? Palette.alternate-background : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Image { source: e.icon; width: 18px; height: 18px; y: (parent.height - self.height) / 2; }
+                                Text { text: e.name; vertical-alignment: center; overflow: elide; horizontal-stretch: 3; }
+                                Text { text: e.modified; vertical-alignment: center; width: 150px; color: Palette.foreground.transparentize(0.35); }
+                                Text { text: e.size; vertical-alignment: center; width: 80px; horizontal-alignment: right; color: Palette.foreground.transparentize(0.35); }
+                            }
+                            row-touch := TouchArea {
+                                clicked => {
+                                    root.selected = i;
+                                    root.choose(i);
+                                }
+                                double-clicked => { root.activate(i) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.message != "": Text {
+                text: root.message;
+                color: #c42b1c;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: "File name:"; vertical-alignment: center; width: 80px; }
+                name-edit := LineEdit {
+                    text <=> root.file-name;
+                    accepted => { root.accept() }
+                }
+                ComboBox {
+                    width: 200px;
+                    model: root.filters;
+                    current-index <=> root.filter-index;
+                    selected => { root.filter-changed(self.current-index) }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button {
+                    text: root.saving ? "Save" : root.choosing-folder ? "Select folder" : "Open";
+                    primary: true;
+                    width: 100px;
+                    clicked => { root.accept() }
+                }
+                Button {
+                    text: "Cancel";
+                    width: 100px;
+                    clicked => { root.cancel() }
+                }
+            }
+        }
+    }
+}

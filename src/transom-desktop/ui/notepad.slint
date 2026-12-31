@@ -1,0 +1,303 @@
+// Notepad: a plain-text editor in the manner of Windows 11's.
+
+import { Button, LineEdit, CheckBox, ScrollView, Palette } from "std-widgets.slint";
+import { Fonts, Blocker } from "common.slint";
+
+// The editing area: a ScrollView around a TextInput, which (unlike
+// TextEdit) tells us where the cursor is, for the status bar.
+component Editor inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <bool> wrap;
+    in property <length> font-size;
+    out property <int> cursor-offset: input.cursor-position-byte-offset;
+    out property <int> anchor-offset: input.anchor-position-byte-offset;
+    callback edited();
+    callback cursor-moved();
+    callback key-pressed(KeyEvent) -> EventResult;
+
+    public function select(anchor: int, focus: int) {
+        input.set-selection-offsets(anchor, focus);
+        input.focus();
+    }
+    public function undo() { input.undo(); }
+    public function redo() { input.redo(); }
+    public function cut() { input.cut(); }
+    public function copy() { input.copy(); }
+    public function paste() { input.paste(); }
+    public function select-all() { input.select-all(); }
+    public function take-focus() { input.focus(); }
+
+    background: Palette.alternate-background;
+    forward-focus: input;
+
+    scroll := ScrollView {
+        content-width: root.wrap ? self.visible-width : max(self.visible-width, input.preferred-width + 24px);
+        content-height: max(self.visible-height, input.preferred-height + 24px);
+
+        input := TextInput {
+            x: 12px;
+            y: 8px;
+            width: root.wrap ? scroll.visible-width - 24px : max(scroll.visible-width - 24px, self.preferred-width);
+            single-line: false;
+            wrap: root.wrap ? TextWrap.word-wrap : TextWrap.no-wrap;
+            font-family: Fonts.mono;
+            font-size: root.font-size;
+            color: Palette.foreground;
+            selection-background-color: Palette.selection-background;
+            selection-foreground-color: Palette.selection-foreground;
+            page-height: scroll.visible-height;
+            edited => { root.edited() }
+            key-pressed(e) => { root.key-pressed(e) }
+            cursor-position-changed(cpos) => {
+                root.cursor-moved();
+                // Keep the cursor in view.
+                if (cpos.x + self.x + scroll.content-x < 0px) {
+                    scroll.content-x = min(0px, -(cpos.x + self.x) + 12px);
+                } else if (cpos.x + self.x + scroll.content-x > scroll.visible-width - 12px) {
+                    scroll.content-x = min(0px, scroll.visible-width - cpos.x - self.x - 24px);
+                }
+                if (cpos.y + self.y + scroll.content-y < 0px) {
+                    scroll.content-y = min(0px, -(cpos.y + self.y));
+                } else if (cpos.y + self.y + scroll.content-y > scroll.visible-height - root.font-size * 1.6) {
+                    scroll.content-y = min(0px, scroll.visible-height - cpos.y - self.y - root.font-size * 1.6);
+                }
+            }
+        }
+    }
+}
+
+// A dialog card over the window.
+component Card inherits Rectangle {
+    background: Palette.background;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: #00000050;
+}
+
+export component NotepadWindow inherits Window {
+    in-out property <string> text <=> editor.text;
+    in property <string> file-title: "Untitled";
+    in property <bool> modified;
+    in-out property <bool> wrap: true;
+    in-out property <bool> status-bar: true;
+    in property <int> zoom: 100;
+    in property <string> position: "Ln 1, Col 1";
+    in property <string> line-ending: "Windows (CRLF)";
+    in property <string> encoding: "UTF-8";
+    out property <int> cursor-offset: editor.cursor-offset;
+    out property <int> anchor-offset: editor.anchor-offset;
+
+    // Find and replace.
+    in-out property <bool> find-open;
+    in-out property <bool> replace-open;
+    in-out property <string> find-text;
+    in-out property <string> replace-text;
+    in-out property <bool> match-case;
+    in property <string> find-message;
+
+    // Go to line.
+    in-out property <bool> goto-open;
+    in-out property <string> goto-text;
+
+    // "Save changes?" and messages.
+    in property <bool> ask-save;
+    in property <string> message;
+    in property <bool> blocked;
+
+    callback edited();
+    callback cursor-moved();
+    callback new-file();
+    callback new-window();
+    callback open-file();
+    callback save();
+    callback save-as();
+    callback exit();
+    callback find-next();
+    callback find-previous();
+    callback replace-one();
+    callback replace-all();
+    callback goto-line();
+    callback insert-time();
+    callback zoom-by(int);
+    callback answer-save(int);
+    callback dismiss-message();
+
+    public function select(anchor: int, focus: int) { editor.select(anchor, focus); }
+    public function focus-editor() { editor.take-focus(); }
+
+    title: (root.modified ? "*" : "") + root.file-title + " - Notepad";
+    preferred-width: 900px;
+    preferred-height: 600px;
+    min-width: 360px;
+    min-height: 240px;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    background: Palette.background;
+    forward-focus: editor;
+
+    MenuBar {
+        Menu {
+            title: "File";
+            MenuItem { title: "New"; shortcut: @keys(Control + N); activated => { root.new-file() } }
+            MenuItem { title: "New window"; shortcut: @keys(Control + Shift + N); activated => { root.new-window() } }
+            MenuItem { title: "Open..."; shortcut: @keys(Control + O); activated => { root.open-file() } }
+            MenuItem { title: "Save"; shortcut: @keys(Control + S); activated => { root.save() } }
+            MenuItem { title: "Save as..."; shortcut: @keys(Control + Shift + S); activated => { root.save-as() } }
+            MenuSeparator { }
+            MenuItem { title: "Exit"; activated => { root.exit() } }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Undo"; shortcut: @keys(Control + Z); activated => { editor.undo() } }
+            MenuItem { title: "Redo"; shortcut: @keys(Control + Y); activated => { editor.redo() } }
+            MenuSeparator { }
+            MenuItem { title: "Cut"; shortcut: @keys(Control + X); activated => { editor.cut() } }
+            MenuItem { title: "Copy"; shortcut: @keys(Control + C); activated => { editor.copy() } }
+            MenuItem { title: "Paste"; shortcut: @keys(Control + V); activated => { editor.paste() } }
+            MenuSeparator { }
+            MenuItem { title: "Find..."; shortcut: @keys(Control + F); activated => { root.replace-open = false; root.find-open = true; } }
+            MenuItem { title: "Find next"; shortcut: @keys(F3); activated => { root.find-next() } }
+            MenuItem { title: "Find previous"; shortcut: @keys(Shift + F3); activated => { root.find-previous() } }
+            MenuItem { title: "Replace..."; shortcut: @keys(Control + H); activated => { root.find-open = true; root.replace-open = true; } }
+            MenuItem { title: "Go to..."; shortcut: @keys(Control + G); activated => { root.goto-text = ""; root.goto-open = true; } }
+            MenuSeparator { }
+            MenuItem { title: "Select all"; shortcut: @keys(Control + A); activated => { editor.select-all() } }
+            MenuItem { title: "Time/Date"; shortcut: @keys(F5); activated => { root.insert-time() } }
+        }
+        Menu {
+            title: "View";
+            MenuItem { title: "Zoom in"; shortcut: @keys(Control + "+"); activated => { root.zoom-by(10) } }
+            MenuItem { title: "Zoom out"; shortcut: @keys(Control + "-"); activated => { root.zoom-by(-10) } }
+            MenuItem { title: "Restore default zoom"; shortcut: @keys(Control + "0"); activated => { root.zoom-by(0) } }
+            MenuSeparator { }
+            MenuItem { title: "Status bar"; checkable: true; checked <=> root.status-bar; }
+            MenuItem { title: "Word wrap"; checkable: true; checked <=> root.wrap; }
+        }
+    }
+
+    VerticalLayout {
+        if root.find-open: Rectangle {
+            background: Palette.background;
+            height: root.replace-open ? 88px : 48px;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        // Made when the bar opens, so it takes the keyboard then.
+                        init => { self.focus(); }
+                        placeholder-text: "Find";
+                        text <=> root.find-text;
+                        accepted => { root.find-next() }
+                    }
+                    Button { text: "Next"; clicked => { root.find-next() } }
+                    Button { text: "Previous"; clicked => { root.find-previous() } }
+                    CheckBox { text: "Match case"; checked <=> root.match-case; }
+                    Button { text: root.replace-open ? "Hide replace" : "Replace"; clicked => { root.replace-open = !root.replace-open; } }
+                    Button { text: "Close"; clicked => { root.find-open = false; root.focus-editor(); } }
+                }
+                if root.replace-open: HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        placeholder-text: "Replace with";
+                        text <=> root.replace-text;
+                        accepted => { root.replace-one() }
+                    }
+                    Button { text: "Replace"; clicked => { root.replace-one() } }
+                    Button { text: "Replace all"; clicked => { root.replace-all() } }
+                }
+            }
+        }
+
+        editor := Editor {
+            wrap: root.wrap;
+            font-size: 14px * root.zoom / 100;
+            edited => { root.edited() }
+            cursor-moved => { root.cursor-moved() }
+        }
+
+        if root.status-bar: Rectangle {
+            height: 28px;
+            background: Palette.background;
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 24px;
+                Text { text: root.position; vertical-alignment: center; horizontal-stretch: 1; }
+                if root.find-message != "": Text { text: root.find-message; vertical-alignment: center; }
+                Text { text: root.zoom + "%"; vertical-alignment: center; }
+                Text { text: root.line-ending; vertical-alignment: center; }
+                Text { text: root.encoding; vertical-alignment: center; }
+            }
+        }
+    }
+
+    if root.goto-open: Rectangle {
+        Blocker { }
+        Card {
+            width: 320px;
+            height: 150px;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text { text: "Go to line"; font-size: 18px; font-weight: 600; }
+                LineEdit {
+                    init => { self.focus(); }
+                    text <=> root.goto-text;
+                    input-type: number;
+                    accepted => { root.goto-line() }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Go to"; primary: true; clicked => { root.goto-line() } }
+                    Button { text: "Cancel"; clicked => { root.goto-open = false; root.focus-editor(); } }
+                }
+            }
+        }
+    }
+
+    if root.ask-save: Rectangle {
+        Blocker { }
+        Card {
+            width: 420px;
+            height: 170px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Notepad"; font-size: 18px; font-weight: 600; }
+                Text { text: "Do you want to save changes to " + root.file-title + "?"; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "Save"; primary: true; clicked => { root.answer-save(0) } }
+                    Button { text: "Don't save"; clicked => { root.answer-save(1) } }
+                    Button { text: "Cancel"; clicked => { root.answer-save(2) } }
+                }
+            }
+        }
+    }
+
+    if root.message != "": Rectangle {
+        Blocker { }
+        Card {
+            width: 420px;
+            height: 160px;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text { text: "Notepad"; font-size: 18px; font-weight: 600; }
+                Text { text: root.message; wrap: word-wrap; }
+                HorizontalLayout {
+                    alignment: end;
+                    Button { text: "OK"; primary: true; clicked => { root.dismiss-message() } }
+                }
+            }
+        }
+    }
+
+    if root.blocked: Blocker { }
+}

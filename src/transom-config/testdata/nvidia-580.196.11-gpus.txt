@@ -1,0 +1,1192 @@
+# Test data for nvidia.rs: recipes/nvidia/gpus.py's output for the 580.196.11
+# driver. ALTERED from NVIDIA's supported-gpus.json (reduced to one line per
+# device ID), which is provided under these terms:
+#   The supported-gpus.json file is provided under the following license terms:
+#
+#   Copyright (c) 2020 NVIDIA Corporation
+#
+#   This software is provided 'as-is', without any express or implied
+#   warranty. In no event will the authors be held liable for any damages
+#   arising from the use of this software.
+#
+#   Permission is granted to anyone to use this software for any purpose,
+#   including commercial applications, and to alter it and redistribute it
+#   freely, subject to the following restrictions:
+#
+#   1. The origin of this software must not be misrepresented; you must not
+#      claim that you wrote the original software. If you use this software
+#      in a product, an acknowledgment in the product documentation would be
+#      appreciated but is not required.
+#   2. Altered source versions must be plainly marked as such, and must not be
+#      misrepresented as being the original software.
+#   3. This notice may not be removed or altered from any source distribution.
+# NVIDIA cards and how the 580.196.11 driver drives them, from NVIDIA's
+# supported-gpus.json (beside this file). Written when the driver was built.
+# <device id> <open|open-only|proprietary|legacy-BRANCH> <rtd3|-> <name>
+0020 legacy-71.86.xx - RIVA TNT
+0028 legacy-71.86.xx - RIVA TNT2/TNT2 Pro
+0029 legacy-71.86.xx - RIVA TNT2 Ultra
+002c legacy-71.86.xx - Vanta/Vanta LT
+002d legacy-71.86.xx - RIVA TNT2 Model 64/Model 64 Pro
+0040 legacy-304.xx - GeForce 6800 Ultra
+0041 legacy-304.xx - GeForce 6800
+0042 legacy-304.xx - GeForce 6800 LE
+0043 legacy-304.xx - GeForce 6800 XE
+0044 legacy-304.xx - GeForce 6800 XT
+0045 legacy-304.xx - GeForce 6800 GT
+0046 legacy-304.xx - GeForce 6800 GT
+0047 legacy-304.xx - GeForce 6800 GS
+0048 legacy-304.xx - GeForce 6800 XT
+004e legacy-304.xx - Quadro FX 4000
+0090 legacy-304.xx - GeForce 7800 GTX
+0091 legacy-304.xx - GeForce 7800 GTX
+0092 legacy-304.xx - GeForce 7800 GT
+0093 legacy-304.xx - GeForce 7800 GS
+0095 legacy-304.xx - GeForce 7800 SLI
+0098 legacy-304.xx - GeForce Go 7800
+0099 legacy-304.xx - GeForce Go 7800 GTX
+009d legacy-304.xx - Quadro FX 4500
+00a0 legacy-71.86.xx - Aladdin TNT2
+00c0 legacy-304.xx - GeForce 6800 GS
+00c1 legacy-304.xx - GeForce 6800
+00c2 legacy-304.xx - GeForce 6800 LE
+00c3 legacy-304.xx - GeForce 6800 XT
+00c8 legacy-304.xx - GeForce Go 6800
+00c9 legacy-304.xx - GeForce Go 6800 Ultra
+00cc legacy-304.xx - Quadro FX Go1400
+00cd legacy-304.xx - Quadro FX 3450/4000 SDI
+00ce legacy-304.xx - Quadro FX 1400
+00f1 legacy-304.xx - GeForce 6600 GT
+00f2 legacy-304.xx - GeForce 6600
+00f3 legacy-304.xx - GeForce 6200
+00f4 legacy-304.xx - GeForce 6600 LE
+00f5 legacy-304.xx - GeForce 7800 GS
+00f6 legacy-304.xx - GeForce 6800 GS
+00f8 legacy-304.xx - Quadro FX 3400/Quadro FX 4000
+00f9 legacy-304.xx - GeForce 6800 Ultra
+00fa legacy-173.14.xx - GeForce PCX 5750
+00fb legacy-173.14.xx - GeForce PCX 5900
+00fc legacy-173.14.xx - Quadro FX 330/GeForce PCX 5300
+00fd legacy-173.14.xx - Quadro FX 330/Quadro NVS 280 PCI-E
+00fe legacy-173.14.xx - Quadro FX 1300
+0100 legacy-71.86.xx - GeForce 256
+0101 legacy-71.86.xx - GeForce DDR
+0103 legacy-71.86.xx - Quadro
+0110 legacy-96.43.xx - GeForce2 MX/MX 400
+0111 legacy-96.43.xx - GeForce2 MX 100/200
+0112 legacy-96.43.xx - GeForce2 Go
+0113 legacy-96.43.xx - Quadro2 MXR/EX/Go
+0140 legacy-304.xx - GeForce 6600 GT
+0141 legacy-304.xx - GeForce 6600
+0142 legacy-304.xx - GeForce 6600 LE
+0143 legacy-304.xx - GeForce 6600 VE
+0144 legacy-304.xx - GeForce Go 6600
+0145 legacy-304.xx - GeForce 6610 XL
+0146 legacy-304.xx - GeForce Go 6600 TE/6200 TE
+0147 legacy-304.xx - GeForce 6700 XL
+0148 legacy-304.xx - GeForce Go 6600
+0149 legacy-304.xx - GeForce Go 6600 GT
+014a legacy-304.xx - Quadro NVS 440
+014c legacy-304.xx - Quadro FX 540M
+014d legacy-304.xx - Quadro FX 550
+014e legacy-304.xx - Quadro FX 540
+014f legacy-304.xx - GeForce 6200
+0150 legacy-71.86.xx - GeForce2 GTS/GeForce2 Pro
+0151 legacy-71.86.xx - GeForce2 Ti
+0152 legacy-71.86.xx - GeForce2 Ultra
+0153 legacy-71.86.xx - Quadro2 Pro
+0160 legacy-304.xx - GeForce 6500
+0161 legacy-304.xx - GeForce 6200 TurboCache(TM)
+0162 legacy-304.xx - GeForce 6200SE TurboCache(TM)
+0163 legacy-304.xx - GeForce 6200 LE
+0164 legacy-304.xx - GeForce Go 6200
+0165 legacy-304.xx - Quadro NVS 285
+0166 legacy-304.xx - GeForce Go 6400
+0167 legacy-304.xx - GeForce Go 6200
+0168 legacy-304.xx - GeForce Go 6400
+0169 legacy-304.xx - GeForce 6250
+016a legacy-304.xx - GeForce 7100 GS
+0170 legacy-96.43.xx - GeForce4 MX 460
+0171 legacy-96.43.xx - GeForce4 MX 440
+0172 legacy-96.43.xx - GeForce4 MX 420
+0173 legacy-96.43.xx - GeForce4 MX 440-SE
+0174 legacy-96.43.xx - GeForce4 440 Go
+0175 legacy-96.43.xx - GeForce4 420 Go
+0176 legacy-96.43.xx - GeForce4 420 Go 32M
+0177 legacy-96.43.xx - GeForce4 460 Go
+0178 legacy-96.43.xx - Quadro4 550 XGL
+0179 legacy-96.43.xx - GeForce4 440 Go 64M
+017a legacy-96.43.xx - Quadro NVS 400
+017c legacy-96.43.xx - Quadro4 500 GoGL
+017d legacy-96.43.xx - GeForce4 410 Go 16M
+0181 legacy-96.43.xx - GeForce4 MX 440 with AGP8X
+0182 legacy-96.43.xx - GeForce4 MX 440SE with AGP8X
+0183 legacy-96.43.xx - GeForce4 MX 420 with AGP8X
+0185 legacy-96.43.xx - GeForce4 MX 4000
+0188 legacy-96.43.xx - Quadro4 580 XGL
+018a legacy-96.43.xx - Quadro NVS 280 SD
+018b legacy-96.43.xx - Quadro4 380 XGL
+018c legacy-96.43.xx - Quadro NVS 50 PCI
+0191 legacy-340.xx - GeForce 8800 GTX
+0193 legacy-340.xx - GeForce 8800 GTS
+0194 legacy-340.xx - GeForce 8800 Ultra
+0197 legacy-340.xx - Tesla C870
+019d legacy-340.xx - Quadro FX 5600
+019e legacy-340.xx - Quadro FX 4600
+01a0 legacy-96.43.xx - GeForce2 Integrated GPU
+01d0 legacy-304.xx - GeForce 7350 LE
+01d1 legacy-304.xx - GeForce 7300 LE
+01d2 legacy-304.xx - GeForce 7550 LE
+01d3 legacy-304.xx - GeForce 7300 SE/7200 GS
+01d6 legacy-304.xx - GeForce Go 7200
+01d7 legacy-304.xx - GeForce Go 7300
+01d8 legacy-304.xx - GeForce Go 7400
+01da legacy-304.xx - Quadro NVS 110M
+01db legacy-304.xx - Quadro NVS 120M
+01dc legacy-304.xx - Quadro FX 350M
+01dd legacy-304.xx - GeForce 7500 LE
+01de legacy-304.xx - Quadro FX 350
+01df legacy-304.xx - GeForce 7300 GS
+01f0 legacy-96.43.xx - GeForce4 MX Integrated GPU
+0200 legacy-96.43.xx - GeForce3
+0201 legacy-96.43.xx - GeForce3 Ti 200
+0202 legacy-96.43.xx - GeForce3 Ti 500
+0203 legacy-96.43.xx - Quadro DCC
+0211 legacy-304.xx - GeForce 6800
+0212 legacy-304.xx - GeForce 6800 LE
+0215 legacy-304.xx - GeForce 6800 GT
+0218 legacy-304.xx - GeForce 6800 XT
+0221 legacy-304.xx - GeForce 6200
+0222 legacy-304.xx - GeForce 6200 A-LE
+0240 legacy-304.xx - GeForce 6150
+0241 legacy-304.xx - GeForce 6150 LE
+0242 legacy-304.xx - GeForce 6100
+0244 legacy-304.xx - GeForce Go 6150
+0245 legacy-304.xx - Quadro NVS 210S / GeForce 6150LE
+0247 legacy-304.xx - GeForce Go 6100
+0250 legacy-96.43.xx - GeForce4 Ti 4600
+0251 legacy-96.43.xx - GeForce4 Ti 4400
+0253 legacy-96.43.xx - GeForce4 Ti 4200
+0258 legacy-96.43.xx - Quadro4 900 XGL
+0259 legacy-96.43.xx - Quadro4 750 XGL
+025b legacy-96.43.xx - Quadro4 700 XGL
+0280 legacy-96.43.xx - GeForce4 Ti 4800
+0281 legacy-96.43.xx - GeForce4 Ti 4200 with AGP8X
+0282 legacy-96.43.xx - GeForce4 Ti 4800 SE
+0286 legacy-96.43.xx - GeForce4 4200 Go
+0288 legacy-96.43.xx - Quadro4 980 XGL
+0289 legacy-96.43.xx - Quadro4 780 XGL
+028c legacy-96.43.xx - Quadro4 700 GoGL
+0290 legacy-304.xx - GeForce 7900 GTX
+0291 legacy-304.xx - GeForce 7900 GT/GTO
+0292 legacy-304.xx - GeForce 7900 GS
+0293 legacy-304.xx - GeForce 7950 GX2
+0294 legacy-304.xx - GeForce 7950 GX2
+0295 legacy-304.xx - GeForce 7950 GT
+0297 legacy-304.xx - GeForce Go 7950 GTX
+0298 legacy-304.xx - GeForce Go 7900 GS
+0299 legacy-304.xx - Quadro NVS 510M
+029a legacy-304.xx - Quadro FX 2500M
+029b legacy-304.xx - Quadro FX 1500M
+029c legacy-304.xx - Quadro FX 5500
+029d legacy-304.xx - Quadro FX 3500
+029e legacy-304.xx - Quadro FX 1500
+029f legacy-304.xx - Quadro FX 4500 X2
+02e0 legacy-304.xx - GeForce 7600 GT
+02e1 legacy-304.xx - GeForce 7600 GS
+02e2 legacy-304.xx - GeForce 7300 GT
+02e3 legacy-304.xx - GeForce 7900 GS
+02e4 legacy-304.xx - GeForce 7950 GT
+0301 legacy-173.14.xx - GeForce FX 5800 Ultra
+0302 legacy-173.14.xx - GeForce FX 5800
+0308 legacy-173.14.xx - Quadro FX 2000
+0309 legacy-173.14.xx - Quadro FX 1000
+0311 legacy-173.14.xx - GeForce FX 5600 Ultra
+0312 legacy-173.14.xx - GeForce FX 5600
+0314 legacy-173.14.xx - GeForce FX 5600XT
+031a legacy-173.14.xx - GeForce FX Go5600
+031b legacy-173.14.xx - GeForce FX Go5650
+031c legacy-173.14.xx - Quadro FX Go700
+0320 legacy-173.14.xx - GeForce FX 5200
+0321 legacy-173.14.xx - GeForce FX 5200 Ultra
+0322 legacy-173.14.xx - GeForce FX 5200
+0323 legacy-173.14.xx - GeForce FX 5200LE
+0324 legacy-173.14.xx - GeForce FX Go5200
+0325 legacy-173.14.xx - GeForce FX Go5250
+0326 legacy-173.14.xx - GeForce FX 5500
+0327 legacy-173.14.xx - GeForce FX 5100
+0328 legacy-173.14.xx - GeForce FX Go5200 32M/64M
+032a legacy-173.14.xx - Quadro NVS 55/280 PCI
+032b legacy-173.14.xx - Quadro FX 500/FX 600
+032c legacy-173.14.xx - GeForce FX Go53xx
+032d legacy-173.14.xx - GeForce FX Go5100
+0330 legacy-173.14.xx - GeForce FX 5900 Ultra
+0331 legacy-173.14.xx - GeForce FX 5900
+0332 legacy-173.14.xx - GeForce FX 5900XT
+0333 legacy-173.14.xx - GeForce FX 5950 Ultra
+0334 legacy-173.14.xx - GeForce FX 5900ZT
+0338 legacy-173.14.xx - Quadro FX 3000
+033f legacy-173.14.xx - Quadro FX 700
+0341 legacy-173.14.xx - GeForce FX 5700 Ultra
+0342 legacy-173.14.xx - GeForce FX 5700
+0343 legacy-173.14.xx - GeForce FX 5700LE
+0344 legacy-173.14.xx - GeForce FX 5700VE
+0347 legacy-173.14.xx - GeForce FX Go5700
+0348 legacy-173.14.xx - GeForce FX Go5700
+034c legacy-173.14.xx - Quadro FX Go1000
+034e legacy-173.14.xx - Quadro FX 1100
+038b legacy-304.xx - GeForce 7650 GS
+0390 legacy-304.xx - GeForce 7650 GS
+0391 legacy-304.xx - GeForce 7600 GT
+0392 legacy-304.xx - GeForce 7600 GS
+0393 legacy-304.xx - GeForce 7300 GT
+0394 legacy-304.xx - GeForce 7600 LE
+0395 legacy-304.xx - GeForce 7300 GT
+0397 legacy-304.xx - GeForce Go 7700
+0398 legacy-304.xx - GeForce Go 7600
+0399 legacy-304.xx - GeForce Go 7600 GT
+039c legacy-304.xx - Quadro FX 560M
+039e legacy-304.xx - Quadro FX 560
+03d0 legacy-304.xx - GeForce 6150SE nForce 430
+03d1 legacy-304.xx - GeForce 6100 nForce 405
+03d2 legacy-304.xx - GeForce 6100 nForce 400
+03d5 legacy-304.xx - GeForce 6100 nForce 420
+03d6 legacy-304.xx - GeForce 7025 / nForce 630a
+0400 legacy-340.xx - GeForce 8600 GTS
+0401 legacy-340.xx - GeForce 8600 GT
+0402 legacy-340.xx - GeForce 8600 GT
+0403 legacy-340.xx - GeForce 8600 GS
+0404 legacy-340.xx - GeForce 8400 GS
+0405 legacy-340.xx - GeForce 9500M GS
+0406 legacy-340.xx - GeForce 8300 GS
+0407 legacy-340.xx - GeForce 8600M GT
+0408 legacy-340.xx - GeForce 9650M GS
+0409 legacy-340.xx - GeForce 8700M GT
+040a legacy-340.xx - Quadro FX 370
+040b legacy-340.xx - Quadro NVS 320M
+040c legacy-340.xx - Quadro FX 570M
+040d legacy-340.xx - Quadro FX 1600M
+040e legacy-340.xx - Quadro FX 570
+040f legacy-340.xx - Quadro FX 1700
+0410 legacy-340.xx - GeForce GT 330
+0420 legacy-340.xx - GeForce 8400 SE
+0421 legacy-340.xx - GeForce 8500 GT
+0422 legacy-340.xx - GeForce 8400 GS
+0423 legacy-340.xx - GeForce 8300 GS
+0424 legacy-340.xx - GeForce 8400 GS
+0425 legacy-340.xx - GeForce 8600M GS
+0426 legacy-340.xx - GeForce 8400M GT
+0427 legacy-340.xx - GeForce 8400M GS
+0428 legacy-340.xx - GeForce 8400M G
+0429 legacy-340.xx - Quadro NVS 140M
+042a legacy-340.xx - Quadro NVS 130M
+042b legacy-340.xx - Quadro NVS 135M
+042c legacy-340.xx - GeForce 9400 GT
+042d legacy-340.xx - Quadro FX 360M
+042e legacy-340.xx - GeForce 9300M G
+042f legacy-340.xx - Quadro NVS 290
+0531 legacy-304.xx - GeForce 7150M / nForce 630M
+0533 legacy-304.xx - GeForce 7000M / nForce 610M
+053a legacy-304.xx - GeForce 7050 PV / nForce 630a
+053b legacy-304.xx - GeForce 7050 PV / nForce 630a
+053e legacy-304.xx - GeForce 7025 / nForce 630a
+05e0 legacy-340.xx - GeForce GTX 295
+05e1 legacy-340.xx - GeForce GTX 280
+05e2 legacy-340.xx - GeForce GTX 260
+05e3 legacy-340.xx - GeForce GTX 285
+05e6 legacy-340.xx - GeForce GTX 275
+05e7 legacy-340.xx - Tesla C1060
+05ea legacy-340.xx - GeForce GTX 260
+05eb legacy-340.xx - GeForce GTX 295
+05ed legacy-340.xx - Quadroplex 2200 D2
+05f8 legacy-340.xx - Quadroplex 2200 S4
+05f9 legacy-340.xx - Quadro CX
+05fd legacy-340.xx - Quadro FX 5800
+05fe legacy-340.xx - Quadro FX 4800
+05ff legacy-340.xx - Quadro FX 3800
+0600 legacy-340.xx - GeForce 8800 GTS 512
+0601 legacy-340.xx - GeForce 9800 GT
+0602 legacy-340.xx - GeForce 8800 GT
+0603 legacy-340.xx - GeForce GT 230
+0604 legacy-340.xx - GeForce 9800 GX2
+0605 legacy-340.xx - GeForce 9800 GT
+0606 legacy-340.xx - GeForce 8800 GS
+0607 legacy-340.xx - GeForce GTS 240
+0608 legacy-340.xx - GeForce 9800M GTX
+0609 legacy-340.xx - GeForce 8800M GTS
+060a legacy-340.xx - GeForce GTX 280M
+060b legacy-340.xx - GeForce 9800M GT
+060c legacy-340.xx - GeForce 8800M GTX
+060d legacy-340.xx - GeForce 8800 GS
+060f legacy-340.xx - GeForce GTX 285M
+0610 legacy-340.xx - GeForce 9600 GSO
+0611 legacy-340.xx - GeForce 8800 GT
+0612 legacy-340.xx - GeForce 9800 GTX/9800 GTX+
+0613 legacy-340.xx - GeForce 9800 GTX+
+0614 legacy-340.xx - GeForce 9800 GT
+0615 legacy-340.xx - GeForce GTS 250
+0617 legacy-340.xx - GeForce 9800M GTX
+0618 legacy-340.xx - GeForce GTX 260M
+0619 legacy-340.xx - Quadro FX 4700 X2
+061a legacy-340.xx - Quadro FX 3700
+061b legacy-340.xx - Quadro VX 200
+061c legacy-340.xx - Quadro FX 3600M
+061d legacy-340.xx - Quadro FX 2800M
+061e legacy-340.xx - Quadro FX 3700M
+061f legacy-340.xx - Quadro FX 3800M
+0621 legacy-340.xx - GeForce GT 230
+0622 legacy-340.xx - GeForce 9600 GT
+0623 legacy-340.xx - GeForce 9600 GS
+0625 legacy-340.xx - GeForce 9600 GSO 512
+0626 legacy-340.xx - GeForce GT 130
+0627 legacy-340.xx - GeForce GT 140
+0628 legacy-340.xx - GeForce 9800M GTS
+062a legacy-340.xx - GeForce 9700M GTS
+062b legacy-340.xx - GeForce 9800M GS
+062c legacy-340.xx - GeForce 9800M GTS
+062d legacy-340.xx - GeForce 9600 GT
+062e legacy-340.xx - GeForce 9600 GT
+0630 legacy-340.xx - GeForce 9700 S
+0631 legacy-340.xx - GeForce GTS 160M
+0632 legacy-340.xx - GeForce GTS 150M
+0635 legacy-340.xx - GeForce 9600 GSO
+0637 legacy-340.xx - GeForce 9600 GT
+0638 legacy-340.xx - Quadro FX 1800
+063a legacy-340.xx - Quadro FX 2700M
+0640 legacy-340.xx - GeForce 9500 GT
+0641 legacy-340.xx - GeForce 9400 GT
+0643 legacy-340.xx - GeForce 9500 GT
+0644 legacy-340.xx - GeForce 9500 GS
+0645 legacy-340.xx - GeForce 9500 GS
+0646 legacy-340.xx - GeForce GT 120
+0647 legacy-340.xx - GeForce 9600M GT
+0648 legacy-340.xx - GeForce 9600M GS
+0649 legacy-340.xx - GeForce 9600M GT
+064a legacy-340.xx - GeForce 9700M GT
+064b legacy-340.xx - GeForce 9500M G
+064c legacy-340.xx - GeForce 9650M GT
+0651 legacy-340.xx - GeForce G 110M
+0652 legacy-340.xx - GeForce GT 130M
+0653 legacy-340.xx - GeForce GT 120M
+0654 legacy-340.xx - GeForce GT 220M
+0655 legacy-340.xx - GeForce GT 120
+0656 legacy-340.xx - GeForce GT 120
+0658 legacy-340.xx - Quadro FX 380
+0659 legacy-340.xx - Quadro FX 580
+065a legacy-340.xx - Quadro FX 1700M
+065b legacy-340.xx - GeForce 9400 GT
+065c legacy-340.xx - Quadro FX 770M
+06c0 legacy-390.xx - GeForce GTX 480
+06c4 legacy-390.xx - GeForce GTX 465
+06ca legacy-390.xx - GeForce GTX 480M
+06cd legacy-390.xx - GeForce GTX 470
+06d1 legacy-390.xx - Tesla C2050 / C2070
+06d2 legacy-390.xx - Tesla M2070
+06d8 legacy-390.xx - Quadro 6000
+06d9 legacy-390.xx - Quadro 5000
+06da legacy-390.xx - Quadro 5000M
+06dc legacy-390.xx - Quadro 6000
+06dd legacy-390.xx - Quadro 4000
+06de legacy-390.xx - Tesla T20 Processor
+06df legacy-390.xx - Tesla M2070-Q
+06e0 legacy-340.xx - GeForce 9300 GE
+06e1 legacy-340.xx - GeForce 9300 GS
+06e2 legacy-340.xx - GeForce 8400
+06e3 legacy-340.xx - GeForce 8400 SE
+06e4 legacy-340.xx - GeForce 8400 GS
+06e5 legacy-340.xx - GeForce 9300M GS
+06e6 legacy-340.xx - GeForce G100
+06e7 legacy-340.xx - GeForce 9300 SE
+06e8 legacy-340.xx - GeForce 9200M GS
+06e9 legacy-340.xx - GeForce 9300M GS
+06ea legacy-340.xx - Quadro NVS 150M
+06eb legacy-340.xx - Quadro NVS 160M
+06ec legacy-340.xx - GeForce G 105M
+06ef legacy-340.xx - GeForce G 103M
+06f1 legacy-340.xx - GeForce G105M
+06f8 legacy-340.xx - Quadro NVS 420
+06f9 legacy-340.xx - Quadro FX 370 LP
+06fa legacy-340.xx - Quadro NVS 450
+06fb legacy-340.xx - Quadro FX 370M
+06fd legacy-340.xx - Quadro NVS 295
+06ff legacy-340.xx - HICx16 + Graphics
+07e0 legacy-304.xx - GeForce 7150 / nForce 630i
+07e1 legacy-304.xx - GeForce 7100 / nForce 630i
+07e2 legacy-304.xx - GeForce 7050 / nForce 630i
+07e3 legacy-304.xx - GeForce 7050 / nForce 610i
+07e5 legacy-304.xx - GeForce 7050 / nForce 620i
+0840 legacy-340.xx - GeForce 8200M
+0844 legacy-340.xx - GeForce 9100M G
+0845 legacy-340.xx - GeForce 8200M G
+0846 legacy-340.xx - GeForce 9200
+0847 legacy-340.xx - GeForce 9100
+0848 legacy-340.xx - GeForce 8300
+0849 legacy-340.xx - GeForce 8200
+084a legacy-340.xx - nForce 730a
+084b legacy-340.xx - GeForce 9200
+084c legacy-340.xx - nForce 980a/780a SLI
+084d legacy-340.xx - nForce 750a SLI
+084f legacy-340.xx - GeForce 8100 / nForce 720a
+0860 legacy-340.xx - GeForce 9400
+0861 legacy-340.xx - GeForce 9400
+0862 legacy-340.xx - GeForce 9400M G
+0863 legacy-340.xx - GeForce 9400M
+0864 legacy-340.xx - GeForce 9300
+0865 legacy-340.xx - ION
+0866 legacy-340.xx - GeForce 9400M G
+0867 legacy-340.xx - GeForce 9400
+0868 legacy-340.xx - nForce 760i SLI
+0869 legacy-340.xx - GeForce 9400
+086a legacy-340.xx - GeForce 9400
+086c legacy-340.xx - GeForce 9300 / nForce 730i
+086d legacy-340.xx - GeForce 9200
+086e legacy-340.xx - GeForce 9100M G
+086f legacy-340.xx - GeForce 8200M G
+0870 legacy-340.xx - GeForce 9400M
+0871 legacy-340.xx - GeForce 9200
+0872 legacy-340.xx - GeForce G102M
+0873 legacy-340.xx - GeForce G102M
+0874 legacy-340.xx - ION
+0876 legacy-340.xx - ION
+087a legacy-340.xx - GeForce 9400
+087d legacy-340.xx - ION
+087e legacy-340.xx - ION LE
+087f legacy-340.xx - ION LE
+08a0 legacy-340.xx - GeForce 320M
+08a2 legacy-340.xx - GeForce 320M
+08a3 legacy-340.xx - GeForce 320M
+08a4 legacy-340.xx - GeForce 320M
+08a5 legacy-340.xx - GeForce 320M
+0a20 legacy-340.xx - GeForce GT 220
+0a22 legacy-340.xx - GeForce 315
+0a23 legacy-340.xx - GeForce 210
+0a26 legacy-340.xx - GeForce 405
+0a27 legacy-340.xx - GeForce 405
+0a28 legacy-340.xx - GeForce GT 230M
+0a29 legacy-340.xx - GeForce GT 330M
+0a2a legacy-340.xx - GeForce GT 230M
+0a2b legacy-340.xx - GeForce GT 330M
+0a2c legacy-340.xx - NVS 5100M
+0a2d legacy-340.xx - GeForce GT 320M
+0a32 legacy-340.xx - GeForce GT 415
+0a34 legacy-340.xx - GeForce GT 240M
+0a35 legacy-340.xx - GeForce GT 325M
+0a38 legacy-340.xx - Quadro 400
+0a3c legacy-340.xx - Quadro FX 880M
+0a60 legacy-340.xx - GeForce G210
+0a62 legacy-340.xx - GeForce 205
+0a63 legacy-340.xx - GeForce 310
+0a64 legacy-340.xx - Second Generation ION
+0a65 legacy-340.xx - GeForce 210
+0a66 legacy-340.xx - GeForce 310
+0a67 legacy-340.xx - GeForce 315
+0a68 legacy-340.xx - GeForce G105M
+0a69 legacy-340.xx - GeForce G105M
+0a6a legacy-340.xx - NVS 2100M
+0a6c legacy-340.xx - NVS 3100M
+0a6e legacy-340.xx - GeForce 305M
+0a6f legacy-340.xx - Second Generation ION
+0a70 legacy-340.xx - GeForce 310M
+0a71 legacy-340.xx - GeForce 305M
+0a72 legacy-340.xx - GeForce 310M
+0a73 legacy-340.xx - GeForce 305M
+0a74 legacy-340.xx - GeForce G210M
+0a75 legacy-340.xx - GeForce 310M
+0a76 legacy-340.xx - Second Generation ION
+0a78 legacy-340.xx - Quadro FX 380 LP
+0a7a legacy-340.xx - GeForce 315M
+0a7c legacy-340.xx - Quadro FX 380M
+0ca0 legacy-340.xx - GeForce GT 330
+0ca2 legacy-340.xx - GeForce GT 320
+0ca3 legacy-340.xx - GeForce GT 240
+0ca4 legacy-340.xx - GeForce GT 340
+0ca5 legacy-340.xx - GeForce GT 220
+0ca7 legacy-340.xx - GeForce GT 330
+0ca8 legacy-340.xx - GeForce GTS 260M
+0ca9 legacy-340.xx - GeForce GTS 250M
+0cac legacy-340.xx - GeForce GT 220
+0caf legacy-340.xx - GeForce GT 335M
+0cb0 legacy-340.xx - GeForce GTS 350M
+0cb1 legacy-340.xx - GeForce GTS 360M
+0cbc legacy-340.xx - Quadro FX 1800M
+0dc0 legacy-390.xx - GeForce GT 440
+0dc4 legacy-390.xx - GeForce GTS 450
+0dc5 legacy-390.xx - GeForce GTS 450
+0dc6 legacy-390.xx - GeForce GTS 450
+0dcd legacy-390.xx - GeForce GT 555M
+0dce legacy-390.xx - GeForce GT 555M
+0dd1 legacy-390.xx - GeForce GTX 460M
+0dd2 legacy-390.xx - GeForce GT 445M
+0dd3 legacy-390.xx - GeForce GT 435M
+0dd6 legacy-390.xx - GeForce GT 550M
+0dd8 legacy-390.xx - Quadro 2000
+0dda legacy-390.xx - Quadro 2000M
+0de0 legacy-390.xx - GeForce GT 440
+0de1 legacy-390.xx - GeForce GT 430
+0de2 legacy-390.xx - GeForce GT 420
+0de3 legacy-390.xx - GeForce GT 635M
+0de4 legacy-390.xx - GeForce GT 520
+0de5 legacy-390.xx - GeForce GT 530
+0de7 legacy-390.xx - GeForce GT 610
+0de8 legacy-390.xx - GeForce GT 620M
+0de9 legacy-390.xx - GeForce GT 630M
+0dea legacy-390.xx - GeForce 610M
+0deb legacy-390.xx - GeForce GT 555M
+0dec legacy-390.xx - GeForce GT 525M
+0ded legacy-390.xx - GeForce GT 520M
+0dee legacy-390.xx - GeForce GT 415M
+0def legacy-390.xx - NVS 5400M
+0df0 legacy-390.xx - GeForce GT 425M
+0df1 legacy-390.xx - GeForce GT 420M
+0df2 legacy-390.xx - GeForce GT 435M
+0df3 legacy-390.xx - GeForce GT 420M
+0df4 legacy-390.xx - GeForce GT 540M
+0df5 legacy-390.xx - GeForce GT 525M
+0df6 legacy-390.xx - GeForce GT 550M
+0df7 legacy-390.xx - GeForce GT 520M
+0df8 legacy-390.xx - Quadro 600
+0df9 legacy-390.xx - Quadro 500M
+0dfa legacy-390.xx - Quadro 1000M
+0dfc legacy-390.xx - NVS 5200M
+0e22 legacy-390.xx - GeForce GTX 460
+0e23 legacy-390.xx - GeForce GTX 460 SE
+0e24 legacy-390.xx - GeForce GTX 460
+0e30 legacy-390.xx - GeForce GTX 470M
+0e31 legacy-390.xx - GeForce GTX 485M
+0e3a legacy-390.xx - Quadro 3000M
+0e3b legacy-390.xx - Quadro 4000M
+0f00 legacy-390.xx - GeForce GT 630
+0f01 legacy-390.xx - GeForce GT 620
+0f02 legacy-390.xx - GeForce GT 730
+0f03 legacy-390.xx - GeForce GT 610
+0fc6 legacy-470.xx - GeForce GTX 650
+0fc8 legacy-470.xx - GeForce GT 740
+0fc9 legacy-470.xx - GeForce GT 730
+0fcd legacy-470.xx - GeForce GT 755M
+0fce legacy-470.xx - GeForce GT 640M LE
+0fd1 legacy-470.xx - GeForce GT 650M
+0fd2 legacy-470.xx - GeForce GT 640M
+0fd3 legacy-470.xx - GeForce GT 640M LE
+0fd4 legacy-470.xx - GeForce GTX 660M
+0fd5 legacy-470.xx - GeForce GT 650M
+0fd8 legacy-470.xx - GeForce GT 640M
+0fd9 legacy-470.xx - GeForce GT 645M
+0fdf legacy-470.xx - GeForce GT 740M
+0fe0 legacy-470.xx - GeForce GTX 660M
+0fe1 legacy-470.xx - GeForce GT 730M
+0fe2 legacy-470.xx - GeForce GT 745M
+0fe3 legacy-470.xx - GeForce GT 745M
+0fe4 legacy-470.xx - GeForce GT 750M
+0fe9 legacy-470.xx - GeForce GT 750M
+0fea legacy-470.xx - GeForce GT 755M
+0fec legacy-470.xx - GeForce 710A
+0fed legacy-470.xx - GeForce 820M
+0fee legacy-470.xx - GeForce 810M
+0fef legacy-367.xx - GRID K340
+0ff2 legacy-367.xx - GRID K1
+0ff6 legacy-470.xx - Quadro K1100M
+0ff8 legacy-470.xx - Quadro K500M
+0ff9 legacy-470.xx - Quadro K2000D
+0ffa legacy-470.xx - Quadro K600
+0ffb legacy-470.xx - Quadro K2000M
+0ffc legacy-470.xx - Quadro K1000M
+0ffd legacy-470.xx - NVS 510
+0ffe legacy-470.xx - Quadro K2000
+0fff legacy-470.xx - Quadro 410
+1001 legacy-470.xx - GeForce GTX TITAN Z
+1004 legacy-470.xx - GeForce GTX 780
+1005 legacy-470.xx - GeForce GTX TITAN
+1007 legacy-470.xx - GeForce GTX 780
+1008 legacy-470.xx - GeForce GTX 780 Ti
+100a legacy-470.xx - GeForce GTX 780 Ti
+100c legacy-470.xx - GeForce GTX TITAN Black
+1021 legacy-470.xx - Tesla K20Xm
+1022 legacy-470.xx - Tesla K20c
+1023 legacy-470.xx - Tesla K40m
+1024 legacy-470.xx - Tesla K40c
+1026 legacy-470.xx - Tesla K20s
+1027 legacy-470.xx - Tesla K40st
+1028 legacy-470.xx - Tesla K20m
+1029 legacy-470.xx - Tesla K40s
+102a legacy-470.xx - Tesla K40t
+102d legacy-470.xx - Tesla K80
+103a legacy-470.xx - Quadro K6000
+103c legacy-470.xx - Quadro K5200
+1040 legacy-390.xx - GeForce GT 520
+1042 legacy-390.xx - GeForce 510
+1048 legacy-390.xx - GeForce 605
+1049 legacy-390.xx - GeForce GT 620
+104a legacy-390.xx - GeForce GT 610
+104b legacy-390.xx - GeForce GT 625 (OEM)
+104c legacy-390.xx - GeForce GT 705
+1050 legacy-390.xx - GeForce GT 520M
+1051 legacy-390.xx - GeForce GT 520MX
+1052 legacy-390.xx - GeForce GT 520M
+1054 legacy-390.xx - GeForce 410M
+1055 legacy-390.xx - GeForce 410M
+1056 legacy-390.xx - NVS 4200M
+1057 legacy-390.xx - NVS 4200M
+1058 legacy-390.xx - GeForce 610M
+1059 legacy-390.xx - GeForce 610M
+105a legacy-390.xx - GeForce 610M
+105b legacy-390.xx - GeForce 705M
+107c legacy-390.xx - NVS 315
+107d legacy-390.xx - NVS 310
+1080 legacy-390.xx - GeForce GTX 580
+1081 legacy-390.xx - GeForce GTX 570
+1082 legacy-390.xx - GeForce GTX 560 Ti
+1084 legacy-390.xx - GeForce GTX 560
+1086 legacy-390.xx - GeForce GTX 570
+1087 legacy-390.xx - GeForce GTX 560 Ti
+1088 legacy-390.xx - GeForce GTX 590
+1089 legacy-390.xx - GeForce GTX 580
+108b legacy-390.xx - GeForce GTX 580
+1091 legacy-390.xx - Tesla M2090
+1094 legacy-390.xx - Tesla M2075
+1096 legacy-390.xx - Tesla C2075
+109a legacy-390.xx - Quadro 5010M
+109b legacy-390.xx - Quadro 7000
+10c0 legacy-340.xx - GeForce 9300 GS
+10c3 legacy-340.xx - GeForce 8400GS
+10c5 legacy-340.xx - GeForce 405
+10d8 legacy-340.xx - NVS 300
+1140 legacy-390.xx - GeForce 820M
+1180 legacy-470.xx - GeForce GTX 680
+1183 legacy-470.xx - GeForce GTX 660 Ti
+1184 legacy-470.xx - GeForce GTX 770
+1185 legacy-470.xx - GeForce GTX 660
+1187 legacy-470.xx - GeForce GTX 760
+1188 legacy-470.xx - GeForce GTX 690
+1189 legacy-470.xx - GeForce GTX 670
+118a legacy-470.xx - GRID K520
+118e legacy-470.xx - GeForce GTX 760 (192-bit)
+118f legacy-470.xx - Tesla K10
+1193 legacy-470.xx - GeForce GTX 760 Ti OEM
+1194 legacy-470.xx - Tesla K8
+1195 legacy-470.xx - GeForce GTX 660
+1198 legacy-470.xx - GeForce GTX 880M
+1199 legacy-470.xx - GeForce GTX 870M
+119a legacy-470.xx - GeForce GTX 860M
+119d legacy-470.xx - GeForce GTX 775M
+119e legacy-470.xx - GeForce GTX 780M
+119f legacy-470.xx - GeForce GTX 780M
+11a0 legacy-470.xx - GeForce GTX 680M
+11a1 legacy-470.xx - GeForce GTX 670MX
+11a2 legacy-470.xx - GeForce GTX 675MX
+11a3 legacy-470.xx - GeForce GTX 680MX
+11a7 legacy-470.xx - GeForce GTX 675MX
+11b4 legacy-470.xx - Quadro K4200
+11b6 legacy-470.xx - Quadro K3100M
+11b7 legacy-470.xx - Quadro K4100M
+11b8 legacy-470.xx - Quadro K5100M
+11ba legacy-470.xx - Quadro K5000
+11bc legacy-470.xx - Quadro K5000M
+11bd legacy-470.xx - Quadro K4000M
+11be legacy-470.xx - Quadro K3000M
+11bf legacy-367.xx - GRID K2
+11c0 legacy-470.xx - GeForce GTX 660
+11c2 legacy-470.xx - GeForce GTX 650 Ti BOOST
+11c3 legacy-470.xx - GeForce GTX 650 Ti
+11c4 legacy-470.xx - GeForce GTX 645
+11c5 legacy-470.xx - GeForce GT 740
+11c6 legacy-470.xx - GeForce GTX 650 Ti
+11c8 legacy-470.xx - GeForce GTX 650
+11cb legacy-470.xx - GeForce GT 740
+11e0 legacy-470.xx - GeForce GTX 770M
+11e1 legacy-470.xx - GeForce GTX 765M
+11e2 legacy-470.xx - GeForce GTX 765M
+11e3 legacy-470.xx - GeForce GTX 760M
+11fa legacy-470.xx - Quadro K4000
+11fc legacy-470.xx - Quadro K2100M
+1200 legacy-390.xx - GeForce GTX 560 Ti
+1201 legacy-390.xx - GeForce GTX 560
+1203 legacy-390.xx - GeForce GTX 460 SE v2
+1205 legacy-390.xx - GeForce GTX 460 v2
+1206 legacy-390.xx - GeForce GTX 555
+1207 legacy-390.xx - GeForce GT 645
+1208 legacy-390.xx - GeForce GTX 560 SE
+1210 legacy-390.xx - GeForce GTX 570M
+1211 legacy-390.xx - GeForce GTX 580M
+1212 legacy-390.xx - GeForce GTX 675M
+1213 legacy-390.xx - GeForce GTX 670M
+1241 legacy-390.xx - GeForce GT 545
+1243 legacy-390.xx - GeForce GT 545
+1244 legacy-390.xx - GeForce GTX 550 Ti
+1245 legacy-390.xx - GeForce GTS 450
+1246 legacy-390.xx - GeForce GT 550M
+1247 legacy-390.xx - GeForce GT 555M
+1248 legacy-390.xx - GeForce GT 555M
+1249 legacy-390.xx - GeForce GTS 450
+124b legacy-390.xx - GeForce GT 640
+124d legacy-390.xx - GeForce GT 555M
+1251 legacy-390.xx - GeForce GTX 560M
+1280 legacy-470.xx - GeForce GT 635
+1281 legacy-470.xx - GeForce GT 710
+1282 legacy-470.xx - GeForce GT 640
+1284 legacy-470.xx - GeForce GT 630
+1286 legacy-470.xx - GeForce GT 720
+1287 legacy-470.xx - GeForce GT 730
+1288 legacy-470.xx - GeForce GT 720
+1289 legacy-470.xx - GeForce GT 710
+128b legacy-470.xx - GeForce GT 710
+1290 legacy-470.xx - GeForce GT 730M
+1291 legacy-470.xx - GeForce GT 735M
+1292 legacy-470.xx - GeForce GT 740M
+1293 legacy-470.xx - GeForce GT 730M
+1295 legacy-470.xx - GeForce 710M
+1296 legacy-470.xx - GeForce 825M
+1298 legacy-470.xx - GeForce GT 720M
+1299 legacy-470.xx - GeForce 920M
+129a legacy-470.xx - GeForce 910M
+12b9 legacy-470.xx - Quadro K610M
+12ba legacy-470.xx - Quadro K510M
+1340 proprietary - NVIDIA GeForce 830M
+1341 proprietary - NVIDIA GeForce 840M
+1344 proprietary - NVIDIA GeForce 845M
+1346 proprietary - NVIDIA GeForce 930M
+1347 proprietary - NVIDIA GeForce 940M
+1348 proprietary - NVIDIA GeForce 945M
+1349 proprietary - NVIDIA GeForce 930M
+134b proprietary - NVIDIA GeForce 940MX
+134d proprietary - NVIDIA GeForce 940MX
+134e proprietary - NVIDIA GeForce 930MX
+134f proprietary - NVIDIA GeForce 920MX
+137a proprietary - Quadro K620M
+137b proprietary - Quadro M520
+1380 proprietary - NVIDIA GeForce GTX 750 Ti
+1381 proprietary - NVIDIA GeForce GTX 750
+1382 proprietary - NVIDIA GeForce GTX 745
+1390 proprietary - NVIDIA GeForce 845M
+1391 proprietary - NVIDIA GeForce GTX 850M
+1392 proprietary - NVIDIA GeForce GTX 860M
+1393 proprietary - NVIDIA GeForce 840M
+1398 proprietary - NVIDIA GeForce 845M
+1399 proprietary - NVIDIA GeForce 945M
+139a proprietary - NVIDIA GeForce GTX 950M
+139b proprietary - NVIDIA GeForce GTX 960M
+139c proprietary - NVIDIA GeForce 940M
+139d proprietary - NVIDIA GeForce GTX 750 Ti
+13b0 proprietary - Quadro M2000M
+13b1 proprietary - Quadro M1000M
+13b2 proprietary - Quadro M600M
+13b3 proprietary - Quadro K2200M
+13b4 proprietary - Quadro M620
+13b6 proprietary - Quadro M1200
+13b9 proprietary - NVS 810
+13ba proprietary - Quadro K2200
+13bb proprietary - Quadro K620
+13bc proprietary - Quadro K1200
+13c0 proprietary - NVIDIA GeForce GTX 980
+13c2 proprietary - NVIDIA GeForce GTX 970
+13d7 proprietary - NVIDIA GeForce GTX 980M
+13d8 proprietary - NVIDIA GeForce GTX 970M
+13d9 proprietary - NVIDIA GeForce GTX 965M
+13da proprietary - NVIDIA GeForce GTX 980
+13f0 proprietary - Quadro M5000
+13f1 proprietary - Quadro M4000
+13f2 proprietary - Tesla M60
+13f3 proprietary - Tesla M6
+13f8 proprietary - Quadro M5000M
+13f9 proprietary - Quadro M4000M
+13fa proprietary - Quadro M3000M
+13fb proprietary - Quadro M5500
+1401 proprietary - NVIDIA GeForce GTX 960
+1402 proprietary - NVIDIA GeForce GTX 950
+1406 proprietary - NVIDIA GeForce GTX 960
+1407 proprietary - NVIDIA GeForce GTX 750
+1427 proprietary - NVIDIA GeForce GTX 965M
+1430 proprietary - Quadro M2000
+1431 proprietary - Tesla M4
+1436 proprietary - Quadro M2200
+15f0 proprietary - Quadro GP100
+15f7 proprietary - Tesla P100-PCIE-12GB
+15f8 proprietary - Tesla P100-PCIE-16GB
+15f9 proprietary - Tesla P100-SXM2-16GB
+1617 proprietary - NVIDIA GeForce GTX 980M
+1618 proprietary - NVIDIA GeForce GTX 970M
+1619 proprietary - NVIDIA GeForce GTX 965M
+161a proprietary - NVIDIA GeForce GTX 980
+1667 proprietary - NVIDIA GeForce GTX 965M
+174d proprietary - NVIDIA GeForce MX130
+174e proprietary - NVIDIA GeForce MX110
+179c proprietary - NVIDIA GeForce 940MX
+17c2 proprietary - NVIDIA GeForce GTX TITAN X
+17c8 proprietary - NVIDIA GeForce GTX 980 Ti
+17f0 proprietary - Quadro M6000
+17f1 proprietary - Quadro M6000 24GB
+17fd proprietary - Tesla M40
+1b00 proprietary - NVIDIA TITAN X (Pascal)
+1b02 proprietary - NVIDIA TITAN Xp
+1b06 proprietary - NVIDIA GeForce GTX 1080 Ti
+1b30 proprietary - Quadro P6000
+1b38 proprietary - Tesla P40
+1b80 proprietary - NVIDIA GeForce GTX 1080
+1b81 proprietary - NVIDIA GeForce GTX 1070
+1b82 proprietary - NVIDIA GeForce GTX 1070 Ti
+1b83 proprietary - NVIDIA GeForce GTX 1060 6GB
+1b84 proprietary - NVIDIA GeForce GTX 1060 3GB
+1b87 proprietary - NVIDIA P104-100
+1ba0 proprietary - NVIDIA GeForce GTX 1080
+1ba1 proprietary - NVIDIA GeForce GTX 1070
+1ba2 proprietary - NVIDIA GeForce GTX 1070
+1bb0 proprietary - Quadro P5000
+1bb1 proprietary - Quadro P4000
+1bb3 proprietary - Tesla P4
+1bb4 proprietary - Tesla P6
+1bb5 proprietary - Quadro P5200
+1bb6 proprietary - Quadro P5000
+1bb7 proprietary - Quadro P4000
+1bb8 proprietary - Quadro P3000
+1bb9 proprietary - Quadro P4200
+1bbb proprietary - Quadro P3200
+1bc7 proprietary - NVIDIA P104-101
+1be0 proprietary - NVIDIA GeForce GTX 1080
+1be1 proprietary - NVIDIA GeForce GTX 1070
+1c02 proprietary - NVIDIA GeForce GTX 1060 3GB
+1c03 proprietary - NVIDIA GeForce GTX 1060 6GB
+1c04 proprietary - NVIDIA GeForce GTX 1060 5GB
+1c06 proprietary - NVIDIA GeForce GTX 1060 6GB
+1c07 proprietary - NVIDIA P106-100
+1c09 proprietary - NVIDIA P106-090
+1c20 proprietary - NVIDIA GeForce GTX 1060
+1c21 proprietary - NVIDIA GeForce GTX 1050 Ti
+1c22 proprietary - NVIDIA GeForce GTX 1050
+1c23 proprietary - NVIDIA GeForce GTX 1060
+1c30 proprietary - Quadro P2000
+1c31 proprietary - Quadro P2200
+1c60 proprietary - NVIDIA GeForce GTX 1060
+1c61 proprietary - NVIDIA GeForce GTX 1050 Ti
+1c62 proprietary - NVIDIA GeForce GTX 1050
+1c81 proprietary - NVIDIA GeForce GTX 1050
+1c82 proprietary - NVIDIA GeForce GTX 1050 Ti
+1c83 proprietary - NVIDIA GeForce GTX 1050
+1c8c proprietary - NVIDIA GeForce GTX 1050 Ti
+1c8d proprietary - NVIDIA GeForce GTX 1050
+1c8f proprietary - NVIDIA GeForce GTX 1050 Ti
+1c90 proprietary - NVIDIA GeForce MX150
+1c91 proprietary - NVIDIA GeForce GTX 1050
+1c92 proprietary - NVIDIA GeForce GTX 1050
+1c94 proprietary - NVIDIA GeForce MX350
+1c96 proprietary - NVIDIA GeForce MX350
+1cb1 proprietary - Quadro P1000
+1cb2 proprietary - Quadro P600
+1cb3 proprietary - Quadro P400
+1cb6 proprietary - Quadro P620
+1cba proprietary - Quadro P2000
+1cbb proprietary - Quadro P1000
+1cbc proprietary - Quadro P600
+1cbd proprietary - Quadro P620
+1cfa proprietary - Quadro P2000
+1cfb proprietary - Quadro P1000
+1d01 proprietary - NVIDIA GeForce GT 1030
+1d02 proprietary - NVIDIA GeForce GT 1010
+1d10 proprietary - NVIDIA GeForce MX150
+1d11 proprietary - NVIDIA GeForce MX230
+1d12 proprietary - NVIDIA GeForce MX150
+1d13 proprietary - NVIDIA GeForce MX250
+1d16 proprietary - NVIDIA GeForce MX330
+1d33 proprietary - Quadro P500
+1d34 proprietary - Quadro P520
+1d52 proprietary - NVIDIA GeForce MX250
+1d81 proprietary - NVIDIA TITAN V
+1db1 proprietary - Tesla V100-SXM2-16GB
+1db3 proprietary - Tesla V100-FHHL-16GB
+1db4 proprietary - Tesla V100-PCIE-16GB
+1db5 proprietary - Tesla V100-SXM2-32GB
+1db6 proprietary - Tesla V100-PCIE-32GB
+1db7 proprietary - Tesla V100-DGXS-32GB
+1db8 proprietary - Tesla V100-SXM3-32GB
+1dba proprietary - Quadro GV100
+1df0 proprietary - Tesla PG500-216
+1df2 proprietary - Tesla PG503-216
+1df6 proprietary - Tesla V100S-PCIE-32GB
+1e02 open rtd3 NVIDIA TITAN RTX
+1e04 open rtd3 NVIDIA GeForce RTX 2080 Ti
+1e07 open rtd3 NVIDIA GeForce RTX 2080 Ti
+1e09 open - NVIDIA CMP 50HX
+1e30 open rtd3 Quadro RTX 6000
+1e36 open rtd3 Quadro RTX 6000
+1e78 open rtd3 Quadro RTX 8000
+1e81 open rtd3 NVIDIA GeForce RTX 2080 SUPER
+1e82 open rtd3 NVIDIA GeForce RTX 2080
+1e84 open rtd3 NVIDIA GeForce RTX 2070 SUPER
+1e87 open rtd3 NVIDIA GeForce RTX 2080
+1e89 open rtd3 NVIDIA GeForce RTX 2060
+1e90 open rtd3 NVIDIA GeForce RTX 2080
+1e91 open rtd3 NVIDIA GeForce RTX 2070 Super
+1e93 open rtd3 NVIDIA GeForce RTX 2080 Super
+1eb0 open rtd3 Quadro RTX 5000
+1eb1 open rtd3 Quadro RTX 4000
+1eb5 open rtd3 Quadro RTX 5000
+1eb6 open rtd3 Quadro RTX 4000
+1eb8 open rtd3 Tesla T4
+1ec2 open rtd3 NVIDIA GeForce RTX 2070 SUPER
+1ec7 open rtd3 NVIDIA GeForce RTX 2070 SUPER
+1ed0 open rtd3 NVIDIA GeForce RTX 2080
+1ed1 open rtd3 NVIDIA GeForce RTX 2070 Super
+1ed3 open rtd3 NVIDIA GeForce RTX 2080 Super
+1ef5 open rtd3 Quadro RTX 5000
+1f02 open rtd3 NVIDIA GeForce RTX 2070
+1f03 open rtd3 NVIDIA GeForce RTX 2060
+1f06 open rtd3 NVIDIA GeForce RTX 2060 SUPER
+1f07 open rtd3 NVIDIA GeForce RTX 2070
+1f08 open rtd3 NVIDIA GeForce RTX 2060
+1f0a open rtd3 NVIDIA GeForce GTX 1650
+1f0b open - NVIDIA CMP 40HX
+1f10 open rtd3 NVIDIA GeForce RTX 2070
+1f11 open rtd3 NVIDIA GeForce RTX 2060
+1f12 open rtd3 NVIDIA GeForce RTX 2060
+1f14 open rtd3 NVIDIA GeForce RTX 2070
+1f15 open rtd3 NVIDIA GeForce RTX 2060
+1f36 open rtd3 Quadro RTX 3000
+1f42 open rtd3 NVIDIA GeForce RTX 2060 SUPER
+1f47 open rtd3 NVIDIA GeForce RTX 2060 SUPER
+1f50 open rtd3 NVIDIA GeForce RTX 2070
+1f51 open rtd3 NVIDIA GeForce RTX 2060
+1f54 open rtd3 NVIDIA GeForce RTX 2070
+1f55 open rtd3 NVIDIA GeForce RTX 2060
+1f76 open rtd3 Quadro RTX 3000
+1f82 open rtd3 NVIDIA GeForce GTX 1650
+1f83 open rtd3 NVIDIA GeForce GTX 1630
+1f91 open rtd3 NVIDIA GeForce GTX 1650
+1f95 open rtd3 NVIDIA GeForce GTX 1650 Ti
+1f96 open rtd3 NVIDIA GeForce GTX 1650
+1f97 open rtd3 NVIDIA GeForce MX450
+1f98 open rtd3 NVIDIA GeForce MX450
+1f99 open rtd3 NVIDIA GeForce GTX 1650
+1f9c open rtd3 NVIDIA GeForce MX450
+1f9d open rtd3 NVIDIA GeForce GTX 1650
+1f9f open rtd3 NVIDIA GeForce MX550
+1fa0 open rtd3 NVIDIA GeForce MX550
+1fb0 open rtd3 NVIDIA T1000
+1fb1 open rtd3 NVIDIA T600
+1fb2 open rtd3 NVIDIA T400
+1fb6 open rtd3 NVIDIA T600 Laptop GPU
+1fb7 open rtd3 NVIDIA T550 Laptop GPU
+1fb8 open rtd3 Quadro T2000
+1fb9 open rtd3 Quadro T1000
+1fba open rtd3 NVIDIA T600 Laptop GPU
+1fbb open rtd3 NVIDIA T500
+1fbc open rtd3 NVIDIA T1200 Laptop GPU
+1fdd open rtd3 NVIDIA GeForce GTX 1650
+1ff0 open rtd3 NVIDIA T1000 8GB
+1ff2 open rtd3 NVIDIA T400 4GB
+1ff9 open rtd3 Quadro T1000
+20b0 open rtd3 NVIDIA A100-SXM4-40GB
+20b2 open rtd3 NVIDIA A100-SXM4-80GB
+20b3 open rtd3 NVIDIA A100-SXM-64GB
+20b5 open rtd3 NVIDIA A100 80GB PCIe
+20b6 open rtd3 NVIDIA PG506-232
+20b7 open rtd3 NVIDIA A30
+20bd open rtd3 NVIDIA A800-SXM4-40GB
+20f1 open rtd3 NVIDIA A100-PCIE-40GB
+20f3 open rtd3 NVIDIA A800-SXM4-80GB
+20f5 open rtd3 NVIDIA A800 80GB PCIe
+20f6 open rtd3 NVIDIA A800 40GB Active
+20fd open rtd3 NVIDIA AX800
+2182 open rtd3 NVIDIA GeForce GTX 1660 Ti
+2184 open rtd3 NVIDIA GeForce GTX 1660
+2187 open rtd3 NVIDIA GeForce GTX 1650 SUPER
+2188 open rtd3 NVIDIA GeForce GTX 1650
+2189 open - NVIDIA CMP 30HX
+2191 open rtd3 NVIDIA GeForce GTX 1660 Ti
+2192 open rtd3 NVIDIA GeForce GTX 1650 Ti
+21c4 open rtd3 NVIDIA GeForce GTX 1660 SUPER
+21d1 open rtd3 NVIDIA GeForce GTX 1660 Ti
+2203 open rtd3 NVIDIA GeForce RTX 3090 Ti
+2204 open rtd3 NVIDIA GeForce RTX 3090
+2206 open rtd3 NVIDIA GeForce RTX 3080
+2207 open rtd3 NVIDIA GeForce RTX 3070 Ti
+2208 open rtd3 NVIDIA GeForce RTX 3080 Ti
+220a open rtd3 NVIDIA GeForce RTX 3080
+220d open rtd3 NVIDIA CMP 90HX
+2216 open rtd3 NVIDIA GeForce RTX 3080
+2230 open rtd3 NVIDIA RTX A6000
+2231 open rtd3 NVIDIA RTX A5000
+2232 open rtd3 NVIDIA RTX A4500
+2233 open rtd3 NVIDIA RTX A5500
+2235 open rtd3 NVIDIA A40
+2236 open rtd3 NVIDIA A10
+2237 open rtd3 NVIDIA A10G
+2238 open rtd3 NVIDIA A10M
+230e open rtd3 NVIDIA H20 NVL16
+2321 open rtd3 NVIDIA H100 NVL
+2322 open rtd3 NVIDIA H800 PCIe
+2324 open rtd3 NVIDIA H800
+2329 open rtd3 NVIDIA H20
+232c open rtd3 NVIDIA H20-3e
+2330 open rtd3 NVIDIA H100 80GB HBM3
+2331 open rtd3 NVIDIA H100 PCIe
+2335 open rtd3 NVIDIA H200
+2339 open rtd3 NVIDIA H100
+233a open rtd3 NVIDIA H800 NVL
+233b open rtd3 NVIDIA H200 NVL
+2342 open-only rtd3 NVIDIA GH200 120GB
+2348 open-only rtd3 NVIDIA GH200 144G HBM3e
+2414 open rtd3 NVIDIA GeForce RTX 3060 Ti
+2420 open rtd3 NVIDIA GeForce RTX 3080 Ti Laptop GPU
+2438 open rtd3 NVIDIA RTX A5500 Laptop GPU
+2460 open rtd3 NVIDIA GeForce RTX 3080 Ti Laptop GPU
+2482 open rtd3 NVIDIA GeForce RTX 3070 Ti
+2484 open rtd3 NVIDIA GeForce RTX 3070
+2486 open rtd3 NVIDIA GeForce RTX 3060 Ti
+2487 open rtd3 NVIDIA GeForce RTX 3060
+2488 open rtd3 NVIDIA GeForce RTX 3070
+2489 open rtd3 NVIDIA GeForce RTX 3060 Ti
+248a open rtd3 NVIDIA CMP 70HX
+249c open rtd3 NVIDIA GeForce RTX 3080 Laptop GPU
+249d open rtd3 NVIDIA GeForce RTX 3070 Laptop GPU
+24a0 open rtd3 NVIDIA GeForce RTX 3070 Ti Laptop GPU
+24b0 open rtd3 NVIDIA RTX A4000
+24b1 open rtd3 NVIDIA RTX A4000H
+24b6 open rtd3 NVIDIA RTX A5000 Laptop GPU
+24b7 open rtd3 NVIDIA RTX A4000 Laptop GPU
+24b8 open rtd3 NVIDIA RTX A3000 Laptop GPU
+24b9 open rtd3 NVIDIA RTX A3000 12GB Laptop GPU
+24ba open rtd3 NVIDIA RTX A4500 Laptop GPU
+24bb open rtd3 NVIDIA RTX A3000 12GB Laptop GPU
+24c7 open rtd3 NVIDIA GeForce RTX 3060
+24c9 open rtd3 NVIDIA GeForce RTX 3060 Ti
+24dc open rtd3 NVIDIA GeForce RTX 3080 Laptop GPU
+24dd open rtd3 NVIDIA GeForce RTX 3070 Laptop GPU
+24e0 open rtd3 NVIDIA GeForce RTX 3070 Ti Laptop GPU
+24fa open rtd3 NVIDIA RTX A4500 Embedded GPU
+2503 open rtd3 NVIDIA GeForce RTX 3060
+2504 open rtd3 NVIDIA GeForce RTX 3060
+2507 open rtd3 NVIDIA GeForce RTX 3050
+2508 open rtd3 NVIDIA GeForce RTX 3050 OEM
+2520 open rtd3 NVIDIA GeForce RTX 3060 Laptop GPU
+2521 open rtd3 NVIDIA GeForce RTX 3060 Laptop GPU
+2523 open rtd3 NVIDIA GeForce RTX 3050 Ti Laptop GPU
+2531 open rtd3 NVIDIA RTX A2000
+2544 open rtd3 NVIDIA GeForce RTX 3060
+2560 open rtd3 NVIDIA GeForce RTX 3060 Laptop GPU
+2563 open rtd3 NVIDIA GeForce RTX 3050 Ti Laptop GPU
+2571 open rtd3 NVIDIA RTX A2000 12GB
+2582 open rtd3 NVIDIA GeForce RTX 3050
+2584 open rtd3 NVIDIA GeForce RTX 3050
+25a0 open rtd3 NVIDIA GeForce RTX 3050 Ti Laptop GPU
+25a2 open rtd3 NVIDIA GeForce RTX 3050 Laptop GPU
+25a5 open rtd3 NVIDIA GeForce RTX 3050 Laptop GPU
+25a6 open rtd3 NVIDIA GeForce MX570
+25a7 open rtd3 NVIDIA GeForce RTX 2050
+25a9 open rtd3 NVIDIA GeForce RTX 2050
+25aa open rtd3 NVIDIA GeForce MX570 A
+25ab open rtd3 NVIDIA GeForce RTX 3050 4GB Laptop GPU
+25ac open rtd3 NVIDIA GeForce RTX 3050 6GB Laptop GPU
+25ad open rtd3 NVIDIA GeForce RTX 2050
+25b0 open rtd3 NVIDIA RTX A1000
+25b2 open rtd3 NVIDIA RTX A400
+25b6 open rtd3 NVIDIA A16
+25b8 open rtd3 NVIDIA RTX A2000 Laptop GPU
+25b9 open rtd3 NVIDIA RTX A1000 Laptop GPU
+25ba open rtd3 NVIDIA RTX A2000 8GB Laptop GPU
+25bb open rtd3 NVIDIA RTX A500 Laptop GPU
+25bc open rtd3 NVIDIA RTX A1000 6GB Laptop GPU
+25bd open rtd3 NVIDIA RTX A500 Laptop GPU
+25e0 open rtd3 NVIDIA GeForce RTX 3050 Ti Laptop GPU
+25e2 open rtd3 NVIDIA GeForce RTX 3050 Laptop GPU
+25e5 open rtd3 NVIDIA GeForce RTX 3050 Laptop GPU
+25ec open rtd3 NVIDIA GeForce RTX 3050 6GB Laptop GPU
+25ed open rtd3 NVIDIA GeForce RTX 2050
+25f9 open rtd3 NVIDIA RTX A1000 Embedded GPU
+25fa open rtd3 NVIDIA RTX A2000 Embedded GPU
+25fb open rtd3 NVIDIA RTX A500 Embedded GPU
+2684 open rtd3 NVIDIA GeForce RTX 4090
+2685 open rtd3 NVIDIA GeForce RTX 4090 D
+2689 open rtd3 NVIDIA GeForce RTX 4070 Ti SUPER
+26b1 open rtd3 NVIDIA RTX 6000 Ada Generation
+26b2 open rtd3 NVIDIA RTX 5000 Ada Generation
+26b3 open rtd3 NVIDIA RTX 5880 Ada Generation
+26b5 open rtd3 NVIDIA L40
+26b9 open rtd3 NVIDIA L40S
+26ba open rtd3 NVIDIA L20
+2702 open rtd3 NVIDIA GeForce RTX 4080 SUPER
+2704 open rtd3 NVIDIA GeForce RTX 4080
+2705 open rtd3 NVIDIA GeForce RTX 4070 Ti SUPER
+2709 open rtd3 NVIDIA GeForce RTX 4070
+2717 open rtd3 NVIDIA GeForce RTX 4090 Laptop GPU
+2730 open rtd3 NVIDIA RTX 5000 Ada Generation Laptop GPU
+2757 open rtd3 NVIDIA GeForce RTX 4090 Laptop GPU
+2770 open rtd3 NVIDIA RTX 5000 Ada Generation Embedded GPU
+2782 open rtd3 NVIDIA GeForce RTX 4070 Ti
+2783 open rtd3 NVIDIA GeForce RTX 4070 SUPER
+2786 open rtd3 NVIDIA GeForce RTX 4070
+2788 open rtd3 NVIDIA GeForce RTX 4060 Ti
+27a0 open rtd3 NVIDIA GeForce RTX 4080 Laptop GPU
+27b0 open rtd3 NVIDIA RTX 4000 SFF Ada Generation
+27b1 open rtd3 NVIDIA RTX 4500 Ada Generation
+27b2 open rtd3 NVIDIA RTX 4000 Ada Generation
+27b6 open rtd3 NVIDIA L2
+27b8 open rtd3 NVIDIA L4
+27ba open rtd3 NVIDIA RTX 4000 Ada Generation Laptop GPU
+27bb open rtd3 NVIDIA RTX 3500 Ada Generation Laptop GPU
+27e0 open rtd3 NVIDIA GeForce RTX 4080 Laptop GPU
+27fb open rtd3 NVIDIA RTX 3500 Ada Generation Embedded GPU
+2803 open rtd3 NVIDIA GeForce RTX 4060 Ti
+2805 open rtd3 NVIDIA GeForce RTX 4060 Ti
+2808 open rtd3 NVIDIA GeForce RTX 4060
+2820 open rtd3 NVIDIA GeForce RTX 4070 Laptop GPU
+2822 open rtd3 NVIDIA GeForce RTX 3050 A Laptop GPU
+2838 open rtd3 NVIDIA RTX 3000 Ada Generation Laptop GPU
+2860 open rtd3 NVIDIA GeForce RTX 4070 Laptop GPU
+2882 open rtd3 NVIDIA GeForce RTX 4060
+28a0 open rtd3 NVIDIA GeForce RTX 4060 Laptop GPU
+28a1 open rtd3 NVIDIA GeForce RTX 4050 Laptop GPU
+28a3 open rtd3 NVIDIA GeForce RTX 3050 A Laptop GPU
+28b0 open rtd3 NVIDIA RTX 2000 Ada Generation
+28b8 open rtd3 NVIDIA RTX 2000 Ada Generation Laptop GPU
+28b9 open rtd3 NVIDIA RTX 1000 Ada Generation Laptop GPU
+28ba open rtd3 NVIDIA RTX 500 Ada Generation Laptop GPU
+28bb open rtd3 NVIDIA RTX 500 Ada Generation Laptop GPU
+28e0 open rtd3 NVIDIA GeForce RTX 4060 Laptop GPU
+28e1 open rtd3 NVIDIA GeForce RTX 4050 Laptop GPU
+28e3 open rtd3 NVIDIA GeForce RTX 3050 A Laptop GPU
+28f8 open rtd3 NVIDIA RTX 2000 Ada Generation Embedded GPU
+2901 open-only rtd3 NVIDIA B200
+2941 open-only rtd3 NVIDIA GB200
+29bb open-only rtd3 NVIDIA DRIVE P2021
+2b85 open-only rtd3 NVIDIA GeForce RTX 5090
+2b87 open-only rtd3 NVIDIA GeForce RTX 5090 D
+2b8c open-only rtd3 NVIDIA GeForce RTX 5090 D v2
+2bb1 open-only rtd3 NVIDIA RTX PRO 6000 Blackwell Workstation Edition
+2bb3 open-only rtd3 NVIDIA RTX PRO 5000 Blackwell
+2bb4 open-only rtd3 NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition
+2bb5 open-only rtd3 NVIDIA RTX PRO 6000 Blackwell Server Edition
+2bb9 open-only rtd3 NVIDIA RTX 6000D
+2c02 open-only rtd3 NVIDIA GeForce RTX 5080
+2c05 open-only rtd3 NVIDIA GeForce RTX 5070 Ti
+2c18 open-only rtd3 NVIDIA GeForce RTX 5090 Laptop GPU
+2c19 open-only rtd3 NVIDIA GeForce RTX 5080 Laptop GPU
+2c31 open-only rtd3 NVIDIA RTX PRO 4500 Blackwell
+2c33 open-only rtd3 NVIDIA RTX PRO 4000 Blackwell SFF Edition
+2c34 open-only rtd3 NVIDIA RTX PRO 4000 Blackwell
+2c38 open-only rtd3 NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU
+2c39 open-only rtd3 NVIDIA RTX PRO 4000 Blackwell Generation Laptop GPU
+2c58 open-only rtd3 NVIDIA GeForce RTX 5090 Laptop GPU
+2c59 open-only rtd3 NVIDIA GeForce RTX 5080 Laptop GPU
+2c77 open-only rtd3 NVIDIA RTX PRO 5000 Blackwell Embedded GPU
+2c79 open-only rtd3 NVIDIA RTX PRO 4000 Blackwell Embedded GPU
+2d04 open-only rtd3 NVIDIA GeForce RTX 5060 Ti
+2d05 open-only rtd3 NVIDIA GeForce RTX 5060
+2d18 open-only rtd3 NVIDIA GeForce RTX 5070 Laptop GPU
+2d19 open-only rtd3 NVIDIA GeForce RTX 5060 Laptop GPU
+2d30 open-only rtd3 NVIDIA RTX PRO 2000 Blackwell
+2d39 open-only rtd3 NVIDIA RTX PRO 2000 Blackwell Generation Laptop GPU
+2d58 open-only rtd3 NVIDIA GeForce RTX 5070 Laptop GPU
+2d59 open-only rtd3 NVIDIA GeForce RTX 5060 Laptop GPU
+2d79 open-only rtd3 NVIDIA RTX PRO 2000 Blackwell Embedded GPU
+2d83 open-only rtd3 NVIDIA GeForce RTX 5050
+2d98 open-only rtd3 NVIDIA GeForce RTX 5050 Laptop GPU
+2db8 open-only rtd3 NVIDIA RTX PRO 1000 Blackwell Generation Laptop GPU
+2db9 open-only rtd3 NVIDIA RTX PRO 500 Blackwell Generation Laptop GPU
+2dd8 open-only rtd3 NVIDIA GeForce RTX 5050 Laptop GPU
+2df9 open-only rtd3 NVIDIA RTX PRO 500 Blackwell Embedded GPU
+2e12 open-only rtd3 NVIDIA GB10
+2f04 open-only rtd3 NVIDIA GeForce RTX 5070
+2f18 open-only rtd3 NVIDIA GeForce RTX 5070 Ti Laptop GPU
+2f38 open-only rtd3 NVIDIA RTX PRO 3000 Blackwell Generation Laptop GPU
+2f58 open-only rtd3 NVIDIA GeForce RTX 5070 Ti Laptop GPU
+3182 open-only rtd3 NVIDIA B300 SXM6 AC
+31c2 open-only rtd3 NVIDIA GB300
+31c3 open-only rtd3 NVIDIA GB300-252

@@ -1,0 +1,23 @@
+[package]
+name = "transom-ui"
+description = "Slint on Wayland for Transom's desktop programs: software drawing into shared memory, windows and shell surfaces"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+# Slint is used under its GPL-3.0-only licence, so programs built with this
+# crate are GPL-3.0-only as a whole; Transom's own code stays GPL-3.0-or-later.
+license = "GPL-3.0-or-later AND GPL-3.0-only"
+
+[dependencies]
+transom-config = { path = "../transom-config" }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-systemfonts", "software-renderer-path"] }
+# For what Slint keeps internal: mouse cursors and the light/dark scheme.
+# Also turns on SVG icons and PNG/JPEG pictures.
+i-slint-core = { version = "=1.18.1", features = ["svg", "image-decoders"] }
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+transom-ini.workspace = true
+libc = "0.2"
+# Fractional scaling (125%, 150% ...): fractional-scale and viewporter.
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+# The screen reader (R14): each window on the accessibility bus.
+transom-a11y = { path = "../transom-a11y" }

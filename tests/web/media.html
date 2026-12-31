@@ -1,0 +1,134 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Media test</title>
+<style>
+body{margin:0;background:#f0f0f0;font:20px sans-serif}
+#go{position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:#6040a0;color:#fff;font:28px sans-serif}
+#v{position:fixed;right:0;bottom:0;width:160px;height:120px;background:#000}
+</style></head>
+<body>
+<!-- Camera and microphone test page (tests/vm/jalousie-media.ini), served by
+     media-server.py over http and https. The query says what to ask for:
+       want=av   camera and microphone (getUserMedia)
+       want=a    the microphone only;  want=v  the camera only
+       want=display  screen capture (getDisplayMedia; needs the click)
+       auto=1    ask as soon as the page loads (no click)
+       tick=1    count seconds in the title afterwards (is it frozen?)
+       twice=1   two requests at once, the camera and the microphone apart
+     The result is put in the title, which Jalousie writes to its test log:
+       MEDIA ok v=live a=live dev=V/A labels=yes frame=lit peak=0.31 secure=1
+       MEDIA error NotAllowedError ...    MEDIA none secure=0 (no mediaDevices)
+       MEDIA display-ok ... or MEDIA display-error NotAllowedError ...
+     In a frame, the result also goes to the parent page (frame.html). -->
+<button id="go">Ask for the camera and microphone</button>
+<video id="v" autoplay muted playsinline></video>
+<canvas id="c" width="64" height="48" hidden></canvas>
+<script>
+"use strict";
+const p = new URLSearchParams(location.search);
+const want = p.get("want") || "av";
+let done = false;
+
+function report(s) {
+    const text = "MEDIA " + s;
+    document.title = text;
+    if (window.parent !== window) window.parent.postMessage(text, "*");
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Is the camera's picture more than black? (vivid draws test patterns.)
+async function frameCheck(stream) {
+    const v = document.getElementById("v");
+    v.srcObject = stream;
+    try { await v.play(); } catch (e) { /* autoplay of a muted video is allowed */ }
+    const c = document.getElementById("c");
+    const g = c.getContext("2d", { willReadFrequently: true });
+    for (let i = 0; i < 40; i++) {
+        await sleep(100);
+        if (v.videoWidth === 0) continue;
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let sum = 0, sq = 0, n = d.length / 4;
+        for (let j = 0; j < d.length; j += 4) {
+            const y = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+            sum += y;
+            sq += y * y;
+        }
+        const mean = sum / n, sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
+        if (mean > 16 || sd > 8) return `lit(${v.videoWidth}x${v.videoHeight})`;
+    }
+    return v.videoWidth ? "black" : "none";
+}
+
+// The loudest sample the microphone track gives in two seconds.
+async function peakCheck(stream) {
+    const ctx = new AudioContext();
+    try { await ctx.resume(); } catch (e) { /* (resumed or not, the analyser reads) */ }
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let peak = 0;
+    for (let i = 0; i < 20; i++) {
+        await sleep(100);
+        an.getFloatTimeDomainData(buf);
+        for (const x of buf) peak = Math.max(peak, Math.abs(x));
+    }
+    const state = ctx.state;
+    ctx.close();
+    // (A page that wasn't clicked can't start its AudioContext: Chromium's
+    // autoplay rule. The analyser then reads only zeros.)
+    return peak.toFixed(3) + (state === "running" ? "" : `(${state})`);
+}
+
+async function run() {
+    if (done) return;
+    done = true;
+    document.getElementById("go").textContent = "Asking…";
+    const secure = window.isSecureContext ? 1 : 0;
+    if (!navigator.mediaDevices) {
+        report(`none secure=${secure}`);
+        return;
+    }
+    try {
+        if (want === "display") {
+            try {
+                const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                report("display-ok " + s.getTracks().map((t) => `${t.kind}=${t.readyState}`).join(" "));
+            } catch (e) {
+                report(`display-error ${e.name} secure=${secure}`);
+            }
+            return;
+        }
+        if (p.get("twice")) {
+            const both = await Promise.allSettled([
+                navigator.mediaDevices.getUserMedia({ video: true }),
+                navigator.mediaDevices.getUserMedia({ audio: true }),
+            ]);
+            report("twice " + both.map((r) => r.status === "fulfilled" ? "ok" : r.reason.name).join(" ") + ` secure=${secure}`);
+            return;
+        }
+        const s = await navigator.mediaDevices.getUserMedia({ video: want.includes("v"), audio: want.includes("a") });
+        window.stream = s;
+        const vt = s.getVideoTracks()[0], at = s.getAudioTracks()[0];
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const vin = devs.filter((d) => d.kind === "videoinput"), ain = devs.filter((d) => d.kind === "audioinput");
+        const labelled = devs.filter((d) => d.kind !== "audiooutput").every((d) => d.label);
+        const frame = vt ? await frameCheck(s) : "-";
+        const peak = at ? await peakCheck(s) : "-";
+        report(`ok v=${vt ? vt.readyState : "-"} a=${at ? at.readyState : "-"} dev=${vin.length}/${ain.length} labels=${labelled ? "yes" : "no"} frame=${frame} peak=${peak} secure=${secure}` +
+            ` vlabel=[${vt ? vt.label : ""}] alabel=[${at ? at.label : ""}] mics=[${ain.map((d) => d.label).join("|")}]`);
+        if (p.get("tick")) {
+            let n = 0;
+            setInterval(() => { document.title = `MEDIA tick ${++n} v=${vt ? vt.readyState : "-"} a=${at ? at.readyState : "-"}`; }, 1000);
+        }
+    } catch (e) {
+        report(`error ${e.name} secure=${secure}`);
+    }
+}
+
+document.getElementById("go").addEventListener("click", run);
+if (p.get("auto")) run();
+</script>
+</body></html>

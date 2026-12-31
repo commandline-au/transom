@@ -1,0 +1,3 @@
+# Transom update signing key: update-release-spare (the release key's spare; docs/updates.md). Made
+# 2026-12-27 on the spare YubiKey, kept apart from the release one, which it can't leave.
+4b2deef5a57d324d7c8fd8d74b5139e2727ea666230029afc8cb91b8d21e4c20

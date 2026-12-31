@@ -1,0 +1,15 @@
+--- a/dlls/win32u/winstation.c
++++ b/dlls/win32u/winstation.c
+@@ -895,7 +895,11 @@
+         {
+             NtResumeThread( thread, NULL );
+             TRACE_(win)( "started explorer\n" );
+-            NtUserWaitForInputIdle( process, 10000, FALSE );
++            /* Transom: up to a minute, not 10 s. A busy or slow disk (the first
++             * start after copying a large program) can keep explorer from being
++             * ready in 10 s, and the program then gets no display driver. The
++             * wait ends as soon as explorer is ready. */
++            NtUserWaitForInputIdle( process, 60000, FALSE );
+             NtClose( thread );
+             NtClose( process );
+         }

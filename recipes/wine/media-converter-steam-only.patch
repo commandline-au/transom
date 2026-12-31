@@ -1,0 +1,15 @@
+--- a/dlls/winegstreamer/media-converter/lib.c
++++ b/dlls/winegstreamer/media-converter/lib.c
+@@ -457,6 +457,12 @@
+     GST_DEBUG_CATEGORY_INIT(media_converter_debug,
+             "protonmediaconverter", GST_DEBUG_FG_YELLOW, "Proton media converter");
+ 
++    /* The converter swaps in media Steam transcoded beforehand, which
++     * Proton names in these variables. Without them it would only stand in
++     * front of the real decoders (WMA) and fail. */
++    if (!getenv("MEDIACONV_AUDIO_TRANSCODED_FILE") && !getenv("MEDIACONV_VIDEO_TRANSCODED_FILE"))
++        return true;
++
+     if (!GST_ELEMENT_REGISTER(protonvideoconverter, NULL))
+     {
+         GST_ERROR("Failed to register protonvideoconverter.");

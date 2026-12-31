@@ -1,0 +1,84 @@
+#!/usr/bin/bash
+# Print to PDF (docs/hardware.md, Printing): CUPS's backend for the
+# Print_to_PDF printer. CUPS runs it as root (the file is root's alone) with
+# the finished PDF (cups-filters' own: text stays text). It hands the PDF
+# to the desktop session of the person who printed, whose shell asks where
+# to save it (Transom's Save window) and saves it as that person; this
+# waits for the answer and ends the job with what happened. It runs no
+# window itself, and writes into the person's folder only as them.
+#
+#   transom-pdf JOB USER TITLE COPIES OPTIONS [FILE]
+#
+# Whose session is asked: USER, the job's owner, which CUPS has checked
+# (the printer's policy asks for the printing program's own account, from
+# the socket's credentials).
+set -u
+export LC_ALL=C
+# No arguments: CUPS asks which printers this backend offers.
+if [ $# -eq 0 ]; then
+    echo 'direct transom-pdf "Print to PDF" "Print to PDF (saves a PDF file)"'
+    exit 0
+fi
+# CUPS's exit codes: done, failed, cancel the job.
+OK=0 FAILED=1 CANCEL=5
+job=$1 user=$2 title=$3 file=${6:-}
+# How long the Save window may wait for an answer.
+WAIT=${TRANSOM_PDF_WAIT:-600}
+base=/run/cups/pdf
+
+say() { echo "$1: $2" >&2; }
+
+if ! [[ $job =~ ^[0-9]+$ ]]; then say ERROR "bad job number"; exit $FAILED; fi
+uid=$(id -u -- "$user" 2>/dev/null) || { say ERROR "Print to PDF: there is no account '$user'; nothing was saved"; exit $CANCEL; }
+gid=$(id -g -- "$user")
+if [ "$uid" -lt 1000 ]; then
+    say ERROR "Print to PDF: '$user' isn't a person's account; nothing was saved"
+    exit $CANCEL
+fi
+dir=$base/$uid
+# The person's shell made this folder and is watching it (its process
+# number in .shell); it must be theirs, a real folder, and the shell alive.
+# (coreutils' chroot into / is Transom's way to run a command as someone:
+# there is no su, sudo or setpriv.)
+as_user() { /usr/bin/chroot --userspec="$uid:$gid" --groups="$gid" / "$@"; }
+owner=$(stat -c %u -- "$dir" 2>/dev/null || echo none)
+# (Read as root: a link there is refused, and only a number is taken.)
+pid=
+if [ "$owner" = "$uid" ] && [ -d "$dir" ] && [ ! -L "$dir" ] && [ -f "$dir/.shell" ] && [ ! -L "$dir/.shell" ]; then
+    pid=$(head -c 16 -- "$dir/.shell" 2>/dev/null | tr -cd 0-9)
+fi
+alive=$( [ -n "$pid" ] && stat -c %u "/proc/$pid" 2>/dev/null )
+say DEBUG "Print to PDF: $user ($uid): folder owner $owner, shell ${pid:-none} run by ${alive:-nobody}"
+if [ "$owner" != "$uid" ] || [ -z "$pid" ] || [ "$alive" != "$uid" ]; then
+    say ERROR "Print to PDF: $user isn't signed in to the desktop, so nothing was saved"
+    exit $CANCEL
+fi
+# The PDF, kept private, given to the person (written as them).
+name=job-$job
+if [ -n "$file" ]; then exec 3< "$file"; else exec 3<&0; fi
+if ! err=$(as_user sh -c 'umask 077; cat > "$1.part" && mv -f "$1.part" "$1"' sh "$dir/$name.pdf" <&3 2>&1); then
+    as_user rm -f -- "$dir/$name.pdf.part"
+    say ERROR "Print to PDF: the document couldn't be handed to $user's desktop (${err:0:200})"
+    exit $FAILED
+fi
+exec 3<&-
+# The title, for the file name the Save window suggests.
+printf '%s\n' "$title" | as_user sh -c 'umask 077; cat > "$1"' sh "$dir/$name.title"
+as_user sh -c 'umask 077; : > "$1"' sh "$dir/$name.ready"
+# The job cancelled while the window is open: its files go.
+trap 'as_user rm -f -- "$dir/$name.pdf" "$dir/$name.title" "$dir/$name.ready" "$dir/$name.done"; exit $CANCEL' TERM INT
+say INFO "Waiting for $user to choose where to save it"
+answer=
+for ((i = 0; i < WAIT; i++)); do
+    answer=$(as_user cat -- "$dir/$name.done" 2>/dev/null) && [ -n "$answer" ] && break
+    answer=
+    # (In the background, so a cancel's TERM is handled at once.)
+    sleep 1 & wait $!
+done
+as_user rm -f -- "$dir/$name.pdf" "$dir/$name.title" "$dir/$name.ready" "$dir/$name.done"
+case "$answer" in
+    saved*) say INFO "Saved as a PDF by $user"; exit $OK ;;
+    cancelled*) say INFO "Not saved: $user cancelled"; exit $CANCEL ;;
+    '') say ERROR "Print to PDF: no answer from $user's Save window within $WAIT seconds, so nothing was saved"; exit $CANCEL ;;
+    *) say ERROR "Print to PDF: not saved (${answer:0:200})"; exit $CANCEL ;;
+esac

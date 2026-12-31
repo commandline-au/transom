@@ -1,0 +1,14 @@
+--- a/dlls/ntdll/unix/file.c
++++ b/dlls/ntdll/unix/file.c
+@@ -4667,8 +4667,9 @@
+     WCHAR *ret;
+     ULONG prefix_len, len = max( ARRAY_SIZE(unix_prefixW), wcslen(curdir) ) + strlen(name) + 1;
+ 
+-    /* special case for Unix file name */
+-    if (name[0] == '/' && !find_drive_nt_root( name, strlen(name), &ret, FILE_OPEN )) goto done;
++    /* special case for Unix file name; outside every drive it becomes a
++     * \\?\unix path (find_drive_nt_root succeeds without a name then) */
++    if (name[0] == '/' && !unix_to_nt_file_name( name, &ret, FILE_OPEN )) goto done;
+ 
+     if (!(ret = malloc( len * sizeof(WCHAR) ))) return STATUS_NO_MEMORY;
+ 

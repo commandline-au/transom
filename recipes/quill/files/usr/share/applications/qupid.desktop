@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=qupid
+Comment=Quill's editor and SQLite database designer
+Exec=qupid %F
+Icon=qupid
+Categories=Development;
+MimeType=application/vnd.sqlite3;
+Keywords=quill;qll;sqlite;database;editor;ide;

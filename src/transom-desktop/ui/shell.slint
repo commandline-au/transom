@@ -1,0 +1,1584 @@
+// The desktop shell: wallpaper, taskbar, start menu and the flyouts that
+// open from the taskbar. Each is its own surface on the layer shell.
+
+import { LineEdit, ScrollView, ListView, Palette, Switch, Button, Slider } from "std-widgets.slint";
+import { Fonts, Glyph, Glyphs, Brand, Icons, Tip } from "common.slint";
+import { WidgetFrame, WidgetData } from "widgets.slint";
+
+export struct WifiNet {
+    name: string,
+    // "Connected", "Saved", or what kind of network it is.
+    status: string,
+    connected: bool,
+    known: bool,
+    secured: bool,
+    // WPA2-Enterprise (802.1X): joined with a user name and password.
+    enterprise: bool,
+    // 1 (weak) to 4.
+    bars: int,
+}
+
+// A place sound can come out (quick settings).
+export struct SoundOutput {
+    name: string,
+    chosen: bool,
+}
+
+export struct BtDevice {
+    name: string,
+    // "Connected", "Paired" or "".
+    status: string,
+    connected: bool,
+    paired: bool,
+}
+
+export struct TaskApp {
+    key: string,
+    name: string,
+    icon: image,
+    windows: int,
+    active: bool,
+    // A window of it wants attention (Windows flashes the button).
+    attention: bool,
+    pinned: bool,
+}
+
+export struct StartApp {
+    id: string,
+    name: string,
+    icon: image,
+    letter: string,
+}
+
+export struct SearchResult {
+    kind: string,
+    // The app's id, for an app (its right-click menu).
+    id: string,
+    name: string,
+    detail: string,
+    icon: image,
+}
+
+export struct Note {
+    id: int,
+    app: string,
+    summary: string,
+    body: string,
+    time: string,
+}
+
+export struct TrayItem {
+    id: string,
+    icon: image,
+    title: string,
+}
+
+// A screen or window being shared (docs/screen-sharing.md): shown on the
+// taskbar with Stop for as long as it lasts.
+export struct SharingItem {
+    id: int,
+    text: string,
+}
+
+export struct Day {
+    day: int,
+    this-month: bool,
+    today: bool,
+}
+
+export struct MenuEntry {
+    text: string,
+    enabled: bool,
+    separator: bool,
+}
+
+// Colours the shell's surfaces share, light and dark.
+global Shade {
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    // Dark is "carbon": near-black greys; light keeps warm pale greys.
+    out property <color> bar: dark ? #141415f2 : #f1efedf2;
+    out property <color> panel: dark ? #1c1c1e : #f7f6f5;
+    out property <color> line: dark ? #ffffff17 : #0000001a;
+    out property <color> hover: dark ? #ffffff12 : #0000000d;
+    out property <color> press: dark ? #ffffff0a : #00000008;
+    out property <color> card: dark ? #252528 : #ffffff;
+    out property <color> dim-text: dark ? #ffffffa0 : #00000090;
+    // A window that wants attention: amber on its taskbar button, the same
+    // in every colour scheme (it must not look like the scheme's accent).
+    out property <color> attention: dark ? #f0a030a0 : #f0a030b0;
+    out property <color> attention-line: #f0a030;
+}
+
+// The desktop background: Transom's own, drawn rather than a picture, so it
+// fits any screen and costs no file. A picture can be set instead.
+export component Wallpaper inherits Window {
+    in property <image> picture;
+    in property <bool> has-picture;
+    // The shading and glow in the scheme's colours (made by the shell from
+    // icons/glow-*.svg); until set, the built-in Sienna ones.
+    in property <image> glow;
+    in property <bool> has-glow;
+    // A press on the desktop. The compositor closes the shell's menus on a
+    // click outside the shell, but the wallpaper is the shell's own
+    // surface, so it says so itself (found on the HP dv6: with no window
+    // open, a menu couldn't be closed by clicking beside it).
+    callback pressed();
+    // A right-click on the desktop: its menu (Display settings,
+    // Personalise), where it was clicked.
+    callback menu(length, length);
+    // The desktop's widgets on this screen (R16, widgets.slint).
+    in property <[WidgetData]> widgets;
+    callback widget-moved(int, length, length);
+    callback widget-menu(int, length, length);
+    callback widget-action(int, string);
+    callback note-edited(int, string);
+    callback note-focused(int);
+    background: Shade.dark ? #101012 : #e4e1de;
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.pressed();
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.right {
+                root.menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+    // Dark: a honeycomb (R16; a carbon-fibre weave before), a 33 x 19 px
+    // tile repeated (icons/carbon.svg, whole pixels so it has no seams).
+    if Shade.dark: Image {
+        source: @image-url("icons/carbon.svg");
+        width: parent.width;
+        height: parent.height;
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+    }
+    // The shading and the neon glow, as through the glass of a transom.
+    // An SVG, not Slint gradients: the software renderer drew thin seam
+    // lines across semi-transparent gradients.
+    Image {
+        source: root.has-glow ? root.glow : Shade.dark ? @image-url("icons/glow-dark.svg") : @image-url("icons/glow-light.svg");
+        width: parent.width;
+        height: parent.height;
+        image-fit: fill;
+    }
+    if root.has-picture: Image {
+        source: root.picture;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+    for w[i] in root.widgets: WidgetFrame {
+        d: w;
+        moved(x, y) => { root.widget-moved(i, x, y) }
+        menu(x, y) => { root.widget-menu(i, x, y) }
+        action(a) => { root.widget-action(i, a) }
+        note-edited(t) => { root.note-edited(i, t) }
+        note-focused => { root.note-focused(i) }
+    }
+}
+
+// The battery in the tray: its outline, filled to the charge (red when
+// low), with a bolt while charging.
+component BatteryIcon inherits Rectangle {
+    in property <int> level;
+    in property <bool> charging;
+    width: 16px;
+    height: 16px;
+    Glyph { d: Glyphs.battery; }
+    if !root.charging: Rectangle {
+        x: 3px;
+        y: 6.33px;
+        height: 3.33px;
+        width: 8.67px * max(0, min(100, root.level)) / 100;
+        background: root.level <= 10 ? #e81123 : Palette.foreground;
+    }
+    if root.charging: Glyph { d: Glyphs.bolt; width: 9px; height: 9px; x: 3.5px; y: 3.5px; stroke-width: 1.2px; }
+}
+
+component BarButton inherits Rectangle {
+    in property <bool> active;
+    // Wants attention: amber, as Windows shows a window that asked for it.
+    in property <bool> attention;
+    // Pinned apps can be dragged along the taskbar to reorder them: the
+    // distance moved is told when the button is let go.
+    in property <bool> draggable;
+    callback clicked();
+    callback right-clicked(length, length);
+    callback dropped(length);
+    out property <bool> hovered: touch.has-hover;
+    property <bool> dragging;
+    border-radius: 4px;
+    background: touch.pressed ? Shade.press : root.attention ? Shade.attention : (touch.has-hover || root.active) ? Shade.hover : transparent;
+    touch := TouchArea {
+        clicked => {
+            if (!root.dragging) { root.clicked() }
+            root.dragging = false;
+        }
+        pointer-event(e) => {
+            // Let go off the button, it heard no click to end the drag.
+            if (e.kind == PointerEventKind.down) {
+                root.dragging = false;
+            }
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.right-clicked(self.mouse-x, self.mouse-y);
+            }
+            if (e.kind == PointerEventKind.move && self.pressed && root.draggable && abs(self.mouse-x - self.pressed-x) > 10px) {
+                root.dragging = true;
+            }
+            if (e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.dragging) {
+                root.dropped(self.mouse-x - self.pressed-x);
+            }
+        }
+    }
+    @children
+}
+
+export component Taskbar inherits Window {
+    in property <bool> centre: true;
+    // The wallpaper shows through (taskbar_clear).
+    in property <bool> clear;
+    in property <[TaskApp]> apps;
+    in property <[TrayItem]> tray;
+    in property <string> time;
+    in property <string> date;
+    in property <string> network: "wired";
+    in property <string> network-text;
+    in property <bool> charging;
+    // -1: no sound server or speaker.
+    in property <int> volume: -1;
+    in property <bool> muted;
+    in property <int> battery: -1;
+    in property <bool> start-open;
+    in property <int> unread;
+    in property <[SharingItem]> sharing;
+    callback stop-sharing(int);
+    callback start-clicked();
+    callback search-clicked();
+    callback app-clicked(int);
+    callback app-menu(int, length);
+    // A pinned app dragged along the bar: its index and how far it moved.
+    callback app-dropped(int, length);
+    callback tray-clicked(int, bool);
+    callback clock-clicked();
+    callback status-clicked();
+    callback show-desktop();
+
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 12px;
+
+    Rectangle {
+        background: root.clear ? Shade.bar.transparentize(0.65) : Shade.bar;
+        Rectangle { y: 0; height: 1px; background: Shade.line; }
+
+        // Start, search and the apps: centred (Windows 11) or at the left.
+        apps-row := HorizontalLayout {
+            x: root.centre ? (parent.width - self.preferred-width) / 2 : 6px;
+            width: self.preferred-width;
+            spacing: 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+
+            BarButton {
+                width: 40px;
+                active: root.start-open;
+                clicked => { root.start-clicked() }
+                Image { source: Brand.logo; width: 24px; height: 24px; }
+            }
+            BarButton {
+                width: 40px;
+                clicked => { root.search-clicked() }
+                Glyph { d: Glyphs.search; width: 20px; height: 20px; }
+            }
+            for app[i] in root.apps: BarButton {
+                width: 44px;
+                active: app.active;
+                attention: app.attention;
+                draggable: app.pinned;
+                dropped(dx) => { root.app-dropped(i, dx) }
+                clicked => { root.app-clicked(i) }
+                right-clicked(x, y) => { root.app-menu(i, self.absolute-position.x + x) }
+                Image { source: app.icon; width: 24px; height: 24px; }
+                // Open windows: a short line; the active app: a longer accent one.
+                if app.windows > 0: Rectangle {
+                    y: parent.height - 4px;
+                    height: 3px;
+                    width: app.active || app.attention ? 16px : 6px;
+                    border-radius: 1.5px;
+                    background: app.attention ? Shade.attention-line : app.active ? Palette.accent-background : Shade.dim-text;
+                    animate width { duration: 120ms; }
+                }
+            }
+        }
+
+        // The tray, the system status and the clock, at the right.
+        HorizontalLayout {
+            x: parent.width - self.preferred-width - 0px;
+            width: self.preferred-width;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 2px;
+            // What is being shared: Windows' yellow, and Stop, which ends it
+            // in the compositor whatever the app does.
+            for s in root.sharing: Rectangle {
+                width: share-row.preferred-width + 12px;
+                border-radius: 4px;
+                background: #ffb900;
+                share-row := HorizontalLayout {
+                    x: 6px;
+                    spacing: 6px;
+                    alignment: center;
+                    Text { text: "● Sharing: " + s.text; color: #1a1a1a; vertical-alignment: center; overflow: elide; max-width: 220px; }
+                    Rectangle {
+                        width: stop-label.preferred-width + 14px;
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 3px;
+                        background: stop-touch.has-hover ? #1a1a1a : #000000c0;
+                        stop-label := Text { text: "Stop"; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                        stop-touch := TouchArea { clicked => { root.stop-sharing(s.id) } }
+                    }
+                }
+            }
+            for item[i] in root.tray: BarButton {
+                width: 32px;
+                clicked => { root.tray-clicked(i, false) }
+                right-clicked => { root.tray-clicked(i, true) }
+                Image { source: item.icon; width: 16px; height: 16px; }
+            }
+            BarButton {
+                width: status-row.preferred-width + 16px;
+                clicked => { root.status-clicked() }
+                status-row := HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Glyph {
+                        y: (parent.height - self.height) / 2;
+                        d: root.network == "wifi" ? Glyphs.wifi : root.network == "wired" ? Glyphs.wired : Glyphs.offline;
+                    }
+                    if root.volume >= 0: Glyph { y: (parent.height - self.height) / 2; d: root.muted || root.volume == 0 ? Glyphs.speaker-muted : Glyphs.speaker; }
+                    if root.battery >= 0: BatteryIcon { y: (parent.height - self.height) / 2; level: root.battery; charging: root.charging; }
+                }
+            }
+            BarButton {
+                width: clock.preferred-width + 20px;
+                clicked => { root.clock-clicked() }
+                clock := VerticalLayout {
+                    alignment: center;
+                    Text { text: root.time; horizontal-alignment: right; }
+                    Text { text: root.date; horizontal-alignment: right; }
+                }
+            }
+            BarButton {
+                width: 32px;
+                clicked => { root.clock-clicked() }
+                Glyph { d: Glyphs.bell; }
+                if root.unread > 0: Rectangle {
+                    x: parent.width - 12px;
+                    y: 6px;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Palette.accent-background;
+                }
+            }
+            // The thin strip in the corner shows the desktop.
+            Rectangle {
+                width: 8px;
+                Rectangle { x: 0; width: 1px; height: parent.height * 0.6; y: parent.height * 0.2; background: Shade.line; }
+                TouchArea { clicked => { root.show-desktop() } }
+            }
+        }
+    }
+}
+
+component AppTile inherits Rectangle {
+    in property <StartApp> app;
+    callback launched();
+    callback menu(length, length);
+    width: 92px;
+    height: 84px;
+    border-radius: 4px;
+    background: touch.has-hover ? Shade.hover : transparent;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        alignment: center;
+        // Centred over its name (a layout ignores x: it sat at the left).
+        HorizontalLayout {
+            alignment: center;
+            Image { source: app.icon; width: 32px; height: 32px; }
+        }
+        Text { text: app.name; horizontal-alignment: center; overflow: elide; font-size: 12px; }
+    }
+    touch := TouchArea {
+        clicked => { root.launched() }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
+
+component Row inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> detail;
+    in property <bool> selected;
+    in property <length> icon-size: 24px;
+    callback clicked();
+    callback menu(length, length);
+    height: root.detail != "" ? 52px : 40px;
+    border-radius: 4px;
+    background: (touch.has-hover || root.selected) ? Shade.hover : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        Image { source: root.icon; width: root.icon-size; height: root.icon-size; y: (parent.height - self.height) / 2; }
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.text; overflow: elide; }
+            if root.detail != "": Text { text: root.detail; overflow: elide; color: Shade.dim-text; font-size: 12px; }
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked() }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                root.menu(self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}
+
+export component StartMenu inherits Window {
+    in property <[StartApp]> pinned;
+    in property <[StartApp]> all-apps;
+    in property <[SearchResult]> results;
+    in-out property <string> query;
+    in-out property <bool> show-all;
+    in property <string> user-name;
+    in property <string> user-initial;
+    in-out property <bool> power-open;
+    in-out property <int> selected;
+    callback search-changed(string);
+    callback launch-pinned(int);
+    callback launch-all(int);
+    callback open-result(int);
+    callback app-menu(string, length, length);
+    callback power(string);
+    callback done();
+
+    public function focus-search() { search.focus(); }
+
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (root.power-open) { root.power-open = false; } else { root.done(); }
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            background: Shade.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Shade.line;
+            clip: true;
+
+            VerticalLayout {
+                padding: 24px;
+                padding-bottom: 0;
+                spacing: 16px;
+
+                search := LineEdit {
+                    placeholder-text: "Search for apps and documents";
+                    text <=> root.query;
+                    edited(t) => {
+                        root.selected = 0;
+                        root.search-changed(t);
+                    }
+                    accepted => { root.open-result(root.selected) }
+                    key-pressed(e) => {
+                        if (root.query != "" && e.text == Key.DownArrow) {
+                            root.selected = min(root.selected + 1, root.results.length - 1);
+                            return accept;
+                        }
+                        if (root.query != "" && e.text == Key.UpArrow) {
+                            root.selected = max(root.selected - 1, 0);
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+
+                // Search results.
+                if root.query != "": VerticalLayout {
+                    spacing: 2px;
+                    if root.results.length == 0: Text { text: "No results for \"" + root.query + "\""; color: Shade.dim-text; }
+                    ListView {
+                        for r[i] in root.results: Row {
+                            icon: r.icon;
+                            text: r.name;
+                            detail: r.kind == "App" ? "App" : r.detail;
+                            selected: i == root.selected;
+                            clicked => { root.open-result(i) }
+                            // An app's own menu (Pin to Start ...), as on Windows.
+                            menu(x, y) => {
+                                if (r.kind == "App") { root.app-menu(r.id, self.absolute-position.x + x, self.absolute-position.y + y); }
+                            }
+                        }
+                    }
+                }
+
+                // Pinned apps.
+                if root.query == "" && !root.show-all: VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        Text { text: "Pinned"; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { }
+                        Button {
+                            text: "All apps";
+                            clicked => { root.show-all = true; }
+                        }
+                    }
+                    // The tiles as a block in the middle of the menu, as on
+                    // Windows 11 (a short last row starts at the block's left).
+                    HorizontalLayout {
+                        alignment: center;
+                        GridLayout {
+                            spacing: 4px;
+                            for app[i] in root.pinned: AppTile {
+                                col: mod(i, 6);
+                                row: floor(i / 6);
+                                app: app;
+                                launched => { root.launch-pinned(i) }
+                                menu(x, y) => { root.app-menu(app.id, self.absolute-position.x + x, self.absolute-position.y + y) }
+                            }
+                        }
+                    }
+                    Rectangle { }
+                }
+
+                // Every app, A to Z.
+                if root.query == "" && root.show-all: VerticalLayout {
+                    spacing: 8px;
+                    HorizontalLayout {
+                        Text { text: "All apps"; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { }
+                        Button {
+                            text: "Back";
+                            clicked => { root.show-all = false; }
+                        }
+                    }
+                    ListView {
+                        for app[i] in root.all-apps: VerticalLayout {
+                            if app.letter != "": Text {
+                                text: app.letter;
+                                font-weight: 600;
+                                color: Palette.accent-background;
+                                height: 28px;
+                                vertical-alignment: center;
+                            }
+                            Row {
+                                icon: app.icon;
+                                text: app.name;
+                                clicked => { root.launch-all(i) }
+                                menu(x, y) => { root.app-menu(app.id, self.absolute-position.x + x, self.absolute-position.y + y) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // The user and the power button.
+            Rectangle {
+                y: parent.height - 64px;
+                height: 64px;
+                background: Shade.dark ? #1f1f1f : #eef1f5;
+                Rectangle { y: 0; height: 1px; background: Shade.line; }
+                HorizontalLayout {
+                    padding-left: 32px;
+                    padding-right: 32px;
+                    spacing: 10px;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 16px;
+                        background: Palette.accent-background;
+                        Text { text: root.user-initial; color: white; font-weight: 600; }
+                    }
+                    Text { text: root.user-name; vertical-alignment: center; }
+                    Rectangle { }
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: power-touch.has-hover ? Shade.hover : transparent;
+                        Glyph { d: Glyphs.power; width: 18px; height: 18px; }
+                        power-touch := TouchArea { clicked => { root.power-open = !root.power-open; } }
+                    }
+                }
+            }
+
+            if root.power-open: Rectangle {
+                x: parent.width - 220px;
+                y: parent.height - 64px - 4 * 40px - 16px;
+                width: 200px;
+                height: 4 * 40px + 8px;
+                background: Shade.card;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Shade.line;
+                drop-shadow-blur: 12px;
+                drop-shadow-color: #00000040;
+                VerticalLayout {
+                    padding: 4px;
+                    Row { icon: Icons.app; icon-size: 0; text: "Lock"; clicked => { root.power("lock") } }
+                    Row { icon: Icons.app; icon-size: 0; text: "Sign out"; clicked => { root.power("sign-out") } }
+                    Row { icon: Icons.app; icon-size: 0; text: "Restart"; clicked => { root.power("restart") } }
+                    Row { icon: Icons.app; icon-size: 0; text: "Shut down"; clicked => { root.power("shut-down") } }
+                }
+            }
+        }
+    }
+}
+
+// A small menu (right-click on the taskbar or a start menu tile).
+export component PopupMenu inherits Window {
+    in property <[MenuEntry]> entries;
+    callback chosen(int);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Shade.card;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Shade.line;
+            VerticalLayout {
+                padding: 4px;
+                for e[i] in root.entries: Rectangle {
+                    height: e.separator ? 9px : 36px;
+                    border-radius: 4px;
+                    background: !e.separator && e.enabled && t.has-hover ? Shade.hover : transparent;
+                    if e.separator: Rectangle { height: 1px; background: Shade.line; }
+                    if !e.separator: Text {
+                        x: 12px;
+                        text: e.text;
+                        vertical-alignment: center;
+                        color: e.enabled ? Palette.foreground : Shade.dim-text;
+                    }
+                    t := TouchArea {
+                        enabled: !e.separator && e.enabled;
+                        clicked => { root.chosen(i) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Notifications and the calendar (from the clock).
+export component ClockFlyout inherits Window {
+    in property <[Note]> notes;
+    in property <string> heading;
+    in property <string> month;
+    in property <[Day]> days;
+    callback clear-all();
+    callback dismiss(int);
+    callback activate(int);
+    callback month-by(int);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        VerticalLayout {
+            spacing: 12px;
+            Rectangle {
+                background: Shade.panel;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Shade.line;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        Text { text: "Notifications"; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { }
+                        if root.notes.length > 0: Button { text: "Clear all"; clicked => { root.clear-all() } }
+                    }
+                    if root.notes.length == 0: Text {
+                        text: "No new notifications";
+                        color: Shade.dim-text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        vertical-stretch: 1;
+                    }
+                    if root.notes.length > 0: ListView {
+                        for n[i] in root.notes: Rectangle {
+                            height: 92px;
+                            Rectangle {
+                                y: 4px;
+                                height: 84px;
+                                background: Shade.card;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 2px;
+                                    HorizontalLayout {
+                                        padding-right: 24px;
+                                        Text { text: n.app; font-size: 12px; color: Shade.dim-text; }
+                                        Rectangle { }
+                                        Text { text: n.time; font-size: 12px; color: Shade.dim-text; }
+                                    }
+                                    Text { text: n.summary; font-weight: 600; overflow: elide; }
+                                    Text { text: n.body; overflow: elide; color: Shade.dim-text; }
+                                }
+                                TouchArea { clicked => { root.activate(i) } }
+                                Rectangle {
+                                    x: parent.width - 28px;
+                                    y: 4px;
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 4px;
+                                    background: x-touch.has-hover ? Shade.hover : transparent;
+                                    Glyph { d: Glyphs.close; width: 12px; height: 12px; }
+                                    x-touch := TouchArea { clicked => { root.dismiss(i) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                background: Shade.panel;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Shade.line;
+                height: 330px;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    Text { text: root.heading; font-weight: 600; }
+                    HorizontalLayout {
+                        Text { text: root.month; vertical-alignment: center; }
+                        Rectangle { }
+                        Rectangle {
+                            width: 28px;
+                            border-radius: 4px;
+                            background: up-t.has-hover ? Shade.hover : transparent;
+                            Glyph { d: Glyphs.chevron-left; width: 12px; height: 12px; }
+                            up-t := TouchArea { clicked => { root.month-by(-1) } }
+                        }
+                        Rectangle {
+                            width: 28px;
+                            border-radius: 4px;
+                            background: dn-t.has-hover ? Shade.hover : transparent;
+                            Glyph { d: Glyphs.chevron-right; width: 12px; height: 12px; }
+                            dn-t := TouchArea { clicked => { root.month-by(1) } }
+                        }
+                    }
+                    GridLayout {
+                        spacing: 2px;
+                        for name[i] in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]: Text {
+                            col: i;
+                            row: 0;
+                            text: name;
+                            horizontal-alignment: center;
+                            font-size: 12px;
+                            color: Shade.dim-text;
+                        }
+                        for d[i] in root.days: Rectangle {
+                            col: mod(i, 7);
+                            row: floor(i / 7) + 1;
+                            height: 32px;
+                            border-radius: 16px;
+                            background: d.today ? Palette.accent-background : transparent;
+                            Text {
+                                text: d.day;
+                                color: d.today ? white : d.this-month ? Palette.foreground : Shade.dim-text;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component QuickTile inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    in property <bool> on;
+    // A chevron at the right opens a page of its own (Bluetooth devices).
+    in property <bool> more;
+    callback toggled();
+    callback more-clicked();
+    // Four to a row (the panel is 420 wide, 16 padding, 8 between).
+    width: 91px;
+    height: 72px;
+    border-radius: 6px;
+    background: root.on ? Palette.accent-background : touch.has-hover ? Shade.hover : Shade.card;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Glyph { d: root.glyph; colour: root.on ? white : Palette.foreground; }
+        Text { text: root.text; color: root.on ? white : Palette.foreground; font-size: 12px; wrap: word-wrap; }
+    }
+    touch := TouchArea { clicked => { root.toggled() } }
+    if root.more: Rectangle {
+        x: parent.width - 28px;
+        width: 28px;
+        border-radius: 6px;
+        background: mt.has-hover ? Shade.hover : transparent;
+        Glyph { d: Glyphs.chevron-right; width: 12px; height: 12px; colour: root.on ? white : Palette.foreground; }
+        mt := TouchArea { clicked => { root.more-clicked() } }
+    }
+}
+
+// One row of quick settings with a slider: a glyph (clickable: mute) and a
+// percentage.
+component SliderRow inherits HorizontalLayout {
+    in property <string> glyph;
+    in property <int> value;
+    callback glyph-clicked();
+    callback moved(int);
+    spacing: 10px;
+    Rectangle {
+        width: 32px;
+        border-radius: 4px;
+        background: gt.has-hover ? Shade.hover : transparent;
+        Glyph { d: root.glyph; }
+        gt := TouchArea { clicked => { root.glyph-clicked() } }
+    }
+    Slider {
+        minimum: 0;
+        maximum: 100;
+        value: root.value;
+        changed(v) => { root.moved(Math.round(v)) }
+    }
+    Text { text: root.value + "%"; width: 40px; vertical-alignment: center; horizontal-alignment: right; color: Shade.dim-text; }
+}
+
+// Quick settings (from the network, sound and battery icons).
+export component QuickSettings inherits Window {
+    in property <bool> dark-mode;
+    // Night light (R15): on, or on a schedule.
+    in property <bool> night-light;
+    callback set-night-light(bool);
+    in property <bool> taskbar-left;
+    // The touchpad's tiles, when the computer has one.
+    in property <bool> has-touchpad;
+    in property <bool> touchpad-tap;
+    in property <bool> touchpad-reverse;
+    in property <bool> touchpad-off-with-mouse;
+    // The colour schemes' swatches, the one in use, and the clear taskbar.
+    in property <[color]> schemes;
+    in property <int> scheme;
+    in property <bool> taskbar-clear;
+    in property <string> network-text;
+    in property <string> battery-text;
+    // -1: not on this computer.
+    in property <int> volume: -1;
+    in property <bool> muted;
+    in property <int> brightness: -1;
+    // 0 off, 1 on, -1 no adapter.
+    in property <int> bluetooth: -1;
+    // 0 off, 1 on, -1 no radios.
+    in property <int> flight-mode: -1;
+    // VPN (R14): -1 none set up, 0 none connected, 1 one connected.
+    in property <int> vpn: -1;
+    callback open-vpn();
+    in property <bool> has-modes;
+    in property <string> profile;
+    // "main", or "bluetooth" for the device list.
+    in property <string> page: "main";
+    in property <[BtDevice]> bt-devices;
+    // A pairing question ("Does the device show 123456?"), with Yes/No.
+    in property <string> bt-question;
+    in property <string> bt-message;
+    // Wi-Fi: -1 no adapter, 0 radio off, 1 on.
+    in property <int> wifi: -1;
+    in property <[WifiNet]> wifi-nets;
+    in-out property <string> wifi-message;
+    // The network asking for its password (an index in wifi-nets), -2 for
+    // the hidden network's form, or -1.
+    in-out property <int> wifi-ask: -1;
+    // The hidden network form's kind: "open", "psk" or "enterprise"; an
+    // enterprise sign-in's method: "peap" or "ttls-pap".
+    in-out property <string> wifi-hidden-kind: "psk";
+    in-out property <string> wifi-method: "peap";
+    // The tip (R13): settings are a click away here.
+    in-out property <bool> show-tip;
+    callback tip-done(bool);
+    callback open-wifi();
+    callback set-wifi(bool);
+    callback wifi-activate(int);
+    callback wifi-forget(int);
+    callback wifi-join(int, string);
+    // An enterprise network in the list: (index, method, user, password, server name).
+    callback wifi-join-enterprise(int, string, string, string, string);
+    // A hidden network: (name, kind: open, psk or the method, user, password, server name).
+    callback wifi-join-hidden(string, string, string, string, string);
+    callback open-bluetooth();
+    callback back();
+    callback bt-activate(int);
+    callback bt-forget(int);
+    callback bt-answer(bool);
+    callback set-dark(bool);
+    callback set-left(bool);
+    callback set-touchpad-tap(bool);
+    callback set-touchpad-reverse(bool);
+    callback set-touchpad-off-with-mouse(bool);
+    callback set-scheme(int);
+    callback set-taskbar-clear(bool);
+    callback set-volume(int);
+    // Shown when there is a choice.
+    in property <[SoundOutput]> outputs;
+    callback set-output(int);
+    callback toggle-mute();
+    callback set-brightness(int);
+    callback set-bluetooth(bool);
+    callback set-flight-mode(bool);
+    callback set-profile(string);
+    callback power(string);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { if (root.page != "main") { root.back(); } else { root.done(); } return accept; }
+            reject
+        }
+        Rectangle {
+            background: Shade.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Shade.line;
+            if root.page == "wifi": VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        border-radius: 4px;
+                        background: wbk.has-hover ? Shade.hover : transparent;
+                        Glyph { d: Glyphs.chevron-left; }
+                        wbk := TouchArea { clicked => { root.back() } }
+                    }
+                    Text { text: "Wi-Fi"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                }
+                if root.wifi-message != "": Text { text: root.wifi-message; color: Shade.dim-text; wrap: word-wrap; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        if root.wifi == 0: Text { text: "Wi-Fi is off."; color: Shade.dim-text; wrap: word-wrap; }
+                        if root.wifi == 1 && root.wifi-nets.length == 0: Text { text: "Looking for networks..."; color: Shade.dim-text; wrap: word-wrap; }
+                        for n[i] in root.wifi-nets: VerticalLayout {
+                            Rectangle {
+                                height: 48px;
+                                border-radius: 4px;
+                                background: nt.has-hover ? Shade.hover : transparent;
+                                nt := TouchArea { clicked => { root.wifi-activate(i) } }
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 4px;
+                                    spacing: 8px;
+                                    // Signal: the arcs drawn fainter as it weakens.
+                                    Glyph { d: Glyphs.wifi; y: (parent.height - self.height) / 2; opacity: n.bars >= 4 ? 1.0 : n.bars == 3 ? 0.8 : n.bars == 2 ? 0.6 : 0.4; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Text { text: n.name; overflow: elide; }
+                                        Text { text: n.status; font-size: 12px; color: n.connected ? Palette.accent-background : Shade.dim-text; }
+                                    }
+                                    if n.secured: Glyph { d: Glyphs.lock; width: 14px; height: 14px; y: (parent.height - self.height) / 2; }
+                                    if n.known: Rectangle {
+                                        width: 32px;
+                                        border-radius: 4px;
+                                        background: wft.has-hover ? Shade.hover : transparent;
+                                        Glyph { d: Glyphs.close; width: 12px; height: 12px; }
+                                        wft := TouchArea { clicked => { root.wifi-forget(i) } }
+                                    }
+                                }
+                            }
+                            if root.wifi-ask == i && n.enterprise: Rectangle {
+                                background: Shade.card;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+                                    Text { text: "Sign in to " + n.name; font-size: 12px; color: Shade.dim-text; }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Button { text: "PEAP"; primary: root.wifi-method == "peap"; clicked => { root.wifi-method = "peap"; } }
+                                        Button { text: "TTLS"; primary: root.wifi-method == "ttls-pap"; clicked => { root.wifi-method = "ttls-pap"; } }
+                                    }
+                                    euser := LineEdit { placeholder-text: "User name"; init => { self.focus(); } }
+                                    epass := LineEdit { placeholder-text: "Password"; input-type: password; accepted => { root.wifi-join-enterprise(i, root.wifi-method, euser.text, self.text, edom.text) } }
+                                    edom := LineEdit { placeholder-text: "Server name to check (optional)"; }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Button { text: "Connect"; primary: true; clicked => { root.wifi-join-enterprise(i, root.wifi-method, euser.text, epass.text, edom.text) } }
+                                        Button { text: "Cancel"; clicked => { root.wifi-ask = -1; } }
+                                    }
+                                }
+                            }
+                            if root.wifi-ask == i && !n.enterprise: Rectangle {
+                                background: Shade.card;
+                                border-radius: 6px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 8px;
+                                    Text { text: "Password for " + n.name; font-size: 12px; color: Shade.dim-text; }
+                                    pass := LineEdit {
+                                        input-type: password;
+                                        accepted => { root.wifi-join(i, self.text) }
+                                        init => { self.focus(); }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Button { text: "Connect"; primary: true; clicked => { root.wifi-join(i, pass.text) } }
+                                        Button { text: "Cancel"; clicked => { root.wifi-ask = -1; } }
+                                    }
+                                }
+                            }
+                        }
+                        // A network that doesn't broadcast its name.
+                        if root.wifi == 1: Rectangle {
+                            height: 40px;
+                            border-radius: 4px;
+                            background: hn.has-hover ? Shade.hover : transparent;
+                            hn := TouchArea { clicked => { root.wifi-message = ""; root.wifi-ask = root.wifi-ask == -2 ? -1 : -2; } }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                spacing: 8px;
+                                Glyph { d: Glyphs.wifi; y: (parent.height - self.height) / 2; opacity: 0.5; }
+                                Text { text: "Hidden network"; vertical-alignment: center; }
+                            }
+                        }
+                        if root.wifi == 1 && root.wifi-ask == -2: Rectangle {
+                            background: Shade.card;
+                            border-radius: 6px;
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 6px;
+                                Text { text: "A network that doesn't show its name"; font-size: 12px; color: Shade.dim-text; }
+                                hname := LineEdit { placeholder-text: "Network name"; init => { self.focus(); } }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Button { text: "Open"; primary: root.wifi-hidden-kind == "open"; clicked => { root.wifi-hidden-kind = "open"; } }
+                                    Button { text: "Password"; primary: root.wifi-hidden-kind == "psk"; clicked => { root.wifi-hidden-kind = "psk"; } }
+                                    Button { text: "Enterprise"; primary: root.wifi-hidden-kind == "enterprise"; clicked => { root.wifi-hidden-kind = "enterprise"; } }
+                                }
+                                if root.wifi-hidden-kind == "enterprise": HorizontalLayout {
+                                    spacing: 6px;
+                                    Button { text: "PEAP"; primary: root.wifi-method == "peap"; clicked => { root.wifi-method = "peap"; } }
+                                    Button { text: "TTLS"; primary: root.wifi-method == "ttls-pap"; clicked => { root.wifi-method = "ttls-pap"; } }
+                                }
+                                huser := LineEdit { placeholder-text: "User name"; visible: root.wifi-hidden-kind == "enterprise"; height: root.wifi-hidden-kind == "enterprise" ? self.preferred-height : 0; }
+                                hpass := LineEdit {
+                                    placeholder-text: "Password";
+                                    input-type: password;
+                                    visible: root.wifi-hidden-kind != "open";
+                                    height: root.wifi-hidden-kind != "open" ? self.preferred-height : 0;
+                                    accepted => { root.wifi-join-hidden(hname.text, root.wifi-hidden-kind == "enterprise" ? root.wifi-method : root.wifi-hidden-kind, huser.text, self.text, hdom.text) }
+                                }
+                                hdom := LineEdit { placeholder-text: "Server name to check (optional)"; visible: root.wifi-hidden-kind == "enterprise"; height: root.wifi-hidden-kind == "enterprise" ? self.preferred-height : 0; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Button { text: "Connect"; primary: true; clicked => { root.wifi-join-hidden(hname.text, root.wifi-hidden-kind == "enterprise" ? root.wifi-method : root.wifi-hidden-kind, huser.text, hpass.text, hdom.text) } }
+                                    Button { text: "Cancel"; clicked => { root.wifi-ask = -1; } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.page == "bluetooth": VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        border-radius: 4px;
+                        background: bk.has-hover ? Shade.hover : transparent;
+                        Glyph { d: Glyphs.chevron-left; }
+                        bk := TouchArea { clicked => { root.back() } }
+                    }
+                    Text { text: "Bluetooth"; font-size: 16px; font-weight: 600; vertical-alignment: center; }
+                }
+                if root.bt-question != "": Rectangle {
+                    background: Shade.card;
+                    border-radius: 6px;
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        Text { text: root.bt-question; wrap: word-wrap; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Button { text: "Yes"; primary: true; clicked => { root.bt-answer(true) } }
+                            Button { text: "No"; clicked => { root.bt-answer(false) } }
+                        }
+                    }
+                }
+                if root.bt-message != "": Text { text: root.bt-message; color: Shade.dim-text; wrap: word-wrap; }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        if root.bt-devices.length == 0: Text { text: "Looking for devices. Make sure yours is in pairing mode."; color: Shade.dim-text; wrap: word-wrap; }
+                        for d[i] in root.bt-devices: Rectangle {
+                            height: 48px;
+                            border-radius: 4px;
+                            background: dt.has-hover ? Shade.hover : transparent;
+                            dt := TouchArea { clicked => { root.bt-activate(i) } }
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 4px;
+                                spacing: 8px;
+                                Glyph { d: Glyphs.bluetooth; y: (parent.height - self.height) / 2; }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: d.name; overflow: elide; }
+                                    if d.status != "": Text { text: d.status; font-size: 12px; color: d.connected ? Palette.accent-background : Shade.dim-text; }
+                                }
+                                if d.paired: Rectangle {
+                                    width: 32px;
+                                    border-radius: 4px;
+                                    background: ft.has-hover ? Shade.hover : transparent;
+                                    Glyph { d: Glyphs.close; width: 12px; height: 12px; }
+                                    ft := TouchArea { clicked => { root.bt-forget(i) } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.page == "main": VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                if root.show-tip: Tip {
+                    title: "quick settings";
+                    text: "Sound, light or dark, your colours and more, from anywhere with Windows+A. Programs' own icons sit beside this, at the right of the taskbar.";
+                    pointer-x: -1px;
+                    got-it => { root.show-tip = false; root.tip-done(false); }
+                    tips-off => { root.show-tip = false; root.tip-done(true); }
+                }
+                // The radios on a row of their own when the computer has any.
+                if root.wifi >= 0 || root.bluetooth >= 0 || root.flight-mode >= 0 || root.vpn >= 0: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    if root.wifi >= 0: QuickTile { glyph: Glyphs.wifi; text: "Wi-Fi"; on: root.wifi == 1; more: true; toggled => { root.set-wifi(root.wifi != 1) } more-clicked => { root.open-wifi() } }
+                    if root.bluetooth >= 0: QuickTile { glyph: Glyphs.bluetooth; text: "Bluetooth"; on: root.bluetooth == 1; more: true; toggled => { root.set-bluetooth(root.bluetooth != 1) } more-clicked => { root.open-bluetooth() } }
+                    if root.vpn >= 0: QuickTile { glyph: Glyphs.lock; text: "VPN"; on: root.vpn == 1; toggled => { root.open-vpn() } }
+                    if root.flight-mode >= 0: QuickTile { glyph: Glyphs.plane; text: "Flight mode"; on: root.flight-mode == 1; toggled => { root.set-flight-mode(root.flight-mode != 1) } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    QuickTile { glyph: Glyphs.moon; text: "Dark mode"; on: root.dark-mode; toggled => { root.set-dark(!root.dark-mode) } }
+                    QuickTile { glyph: Glyphs.align; text: "Taskbar at left"; on: root.taskbar-left; toggled => { root.set-left(!root.taskbar-left) } }
+                    QuickTile { glyph: Glyphs.apps; text: "Clear taskbar"; on: root.taskbar-clear; toggled => { root.set-taskbar-clear(!root.taskbar-clear) } }
+                    QuickTile { glyph: Glyphs.sun; text: "Night light"; on: root.night-light; toggled => { root.set-night-light(!root.night-light) } }
+                }
+                // The colour schemes: Sienna, Raspberry, Mint, Navy, Lemon, Indigo, Morello.
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Text { text: "Colours"; vertical-alignment: center; color: Shade.dim-text; font-size: 12px; width: 56px; }
+                    for c[i] in root.schemes: Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: c;
+                        border-width: i == root.scheme ? 3px : 0px;
+                        border-color: Palette.foreground;
+                        TouchArea { clicked => { root.set-scheme(i) } }
+                    }
+                }
+                // (Not while the tip shows: a small screen hasn't the room.)
+                if root.has-touchpad && !root.show-tip: HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    QuickTile { glyph: Glyphs.apps; text: "Tap to click"; on: root.touchpad-tap; toggled => { root.set-touchpad-tap(!root.touchpad-tap) } }
+                    QuickTile { glyph: Glyphs.chevron-up; text: "Reverse scrolling"; on: root.touchpad-reverse; toggled => { root.set-touchpad-reverse(!root.touchpad-reverse) } }
+                    QuickTile { glyph: Glyphs.close; text: "Pad off with mouse"; on: root.touchpad-off-with-mouse; toggled => { root.set-touchpad-off-with-mouse(!root.touchpad-off-with-mouse) } }
+                }
+                if root.brightness >= 0: SliderRow {
+                    glyph: Glyphs.sun;
+                    value: root.brightness;
+                    moved(v) => { root.set-brightness(v) }
+                }
+                if root.volume >= 0: SliderRow {
+                    glyph: root.muted ? Glyphs.speaker-muted : Glyphs.speaker;
+                    value: root.volume;
+                    glyph-clicked => { root.toggle-mute() }
+                    moved(v) => { root.set-volume(v) }
+                }
+                if root.outputs.length > 1: VerticalLayout {
+                    spacing: 4px;
+                    for o[i] in root.outputs: Rectangle {
+                        height: 28px;
+                        border-radius: 4px;
+                        background: o.chosen ? Palette.accent-background : ot.has-hover ? Shade.hover : Shade.card;
+                        Text { x: 10px; width: parent.width - 20px; height: 100%; text: o.name; overflow: elide; vertical-alignment: center; font-size: 12px; color: o.chosen ? white : Palette.foreground; }
+                        ot := TouchArea {
+                            clicked => { root.set-output(i) }
+                            accessible-role: button;
+                            accessible-label: "Sound output: " + o.name + (o.chosen ? ", in use" : "");
+                            accessible-action-default => { root.set-output(i) }
+                        }
+                    }
+                }
+                if root.has-modes: VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Power mode"; color: Shade.dim-text; font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for m in [{ id: "power-saver", label: "Best efficiency" }, { id: "balanced", label: "Balanced" }, { id: "performance", label: "Best performance" }]: Rectangle {
+                            height: 32px;
+                            border-radius: 4px;
+                            background: root.profile == m.id ? Palette.accent-background : mt.has-hover ? Shade.hover : Shade.card;
+                            Text { text: m.label; font-size: 12px; color: root.profile == m.id ? white : Palette.foreground; }
+                            mt := TouchArea { clicked => { root.set-profile(m.id) } }
+                        }
+                    }
+                }
+                Text { text: root.network-text; color: Shade.dim-text; }
+                if root.battery-text != "": Text { text: root.battery-text; color: Shade.dim-text; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Lock"; clicked => { root.power("lock") } }
+                    Button { text: "Sign out"; clicked => { root.power("sign-out") } }
+                    Rectangle { }
+                    Button { text: "All settings"; clicked => { root.power("settings") } }
+                }
+            }
+        }
+    }
+}
+
+// What a volume or brightness key just did (bottom centre, briefly).
+export component Osd inherits Window {
+    in property <string> glyph;
+    in property <int> level;
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    Rectangle {
+        background: Shade.panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Shade.line;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            Glyph { d: root.glyph; y: (parent.height - self.height) / 2; }
+            Rectangle {
+                height: 4px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 2px;
+                background: Shade.line;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * max(0, min(100, root.level)) / 100;
+                    border-radius: 2px;
+                    background: Palette.accent-background;
+                }
+            }
+            Text { text: root.level; width: 28px; vertical-alignment: center; horizontal-alignment: right; }
+        }
+    }
+}
+
+// A notification as it arrives (bottom right, for a few seconds).
+export component Toast inherits Window {
+    in property <string> app;
+    in property <string> summary;
+    in property <string> body;
+    callback activate();
+    callback dismiss();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    Rectangle {
+        background: Shade.panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Shade.line;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 4px;
+            Text { text: root.app; font-size: 12px; color: Shade.dim-text; }
+            Text { text: root.summary; font-weight: 600; overflow: elide; }
+            Text { text: root.body; wrap: word-wrap; overflow: elide; color: Shade.dim-text; vertical-stretch: 1; }
+        }
+        TouchArea { clicked => { root.activate() } }
+        Rectangle {
+            x: parent.width - 32px;
+            y: 8px;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            background: t.has-hover ? Shade.hover : transparent;
+            Glyph { d: Glyphs.close; width: 12px; height: 12px; }
+            t := TouchArea { clicked => { root.dismiss() } }
+        }
+    }
+}
+
+// Windows+R.
+export component RunBox inherits Window {
+    in-out property <string> command;
+    in property <string> message;
+    callback run();
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 14px;
+    forward-focus: edit;
+    FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Shade.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Shade.line;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text { text: "Run"; font-weight: 600; }
+                Text { text: "Type the name of a program, folder or document, and Transom will open it."; wrap: word-wrap; color: Shade.dim-text; font-size: 12px; }
+                edit := LineEdit {
+                    text <=> root.command;
+                    accepted => { root.run() }
+                }
+                if root.message != "": Text { text: root.message; color: #c42b1c; wrap: word-wrap; font-size: 12px; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: "OK"; primary: true; clicked => { root.run() } }
+                    Button { text: "Cancel"; clicked => { root.done() } }
+                }
+            }
+        }
+    }
+}
+
+// The emoji panel (Windows+.) and clipboard history (Windows+V), one panel
+// with two tabs as on Windows 11 (R15).
+export struct EmojiCell {
+    glyph: string,
+    name: string,
+}
+
+export struct ClipItem {
+    text: string,
+    picture: image,
+    is-picture: bool,
+    pinned: bool,
+}
+
+component PanelTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback clicked();
+    height: 32px;
+    width: tab-label.preferred-width + 24px;
+    border-radius: 4px;
+    background: root.current ? Shade.card : tab-touch.has-hover ? Shade.hover : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked() }
+    tab-label := Text { text: root.text; horizontal-alignment: center; vertical-alignment: center; font-weight: root.current ? 600 : 400; }
+    if root.current: Rectangle { y: parent.height - 3px; x: 12px; width: parent.width - 24px; height: 2px; background: Palette.accent-background; }
+    tab-touch := TouchArea { clicked => { root.clicked() } }
+}
+
+export component ClipPanel inherits Window {
+    // 0 emoji, 1 clipboard history.
+    in-out property <int> tab;
+    in-out property <string> query;
+    in property <[string]> groups;
+    in-out property <int> group;
+    in property <[EmojiCell]> emojis;
+    in property <bool> history-on;
+    in property <[ClipItem]> clips;
+    callback search(string);
+    callback choose-group(int);
+    callback pick-emoji(int);
+    callback pick-clip(int);
+    callback pin-clip(int);
+    callback delete-clip(int);
+    callback clear-clips();
+    callback turn-on(bool);
+    callback done();
+    background: transparent;
+    default-font-family: Fonts.ui;
+    default-font-size: 13px;
+    forward-focus: fs;
+    public function focus-search() { search-box.focus(); }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.done(); return accept; }
+            reject
+        }
+        Rectangle {
+            background: Shade.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Shade.line;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 4px;
+                    height: 34px;
+                    PanelTab { text: "Emoji"; current: root.tab == 0; clicked => { root.tab = 0; search-box.focus(); } }
+                    PanelTab { text: "Clipboard history"; current: root.tab == 1; clicked => { root.tab = 1; fs.focus(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Rectangle {
+                vertical-stretch: 1;
+                // The emoji page stays (hidden on the other tab), so its
+                // search box can be given the keyboard.
+                VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    visible: root.tab == 0;
+                    spacing: 6px;
+                    search-box := LineEdit {
+                        placeholder-text: "Search emoji";
+                        text <=> root.query;
+                        edited(t) => { root.search(t) }
+                        accepted => { if (root.emojis.length > 0) { root.pick-emoji(0); } }
+                    }
+                    if root.query == "": Flickable {
+                        height: 30px;
+                        content-width: group-row.preferred-width;
+                        group-row := HorizontalLayout {
+                            spacing: 2px;
+                            for g[i] in root.groups: PanelTab { text: g; current: root.group == i; clicked => { root.choose-group(i) } }
+                        }
+                    }
+                    emoji-view := Flickable {
+                        vertical-stretch: 1;
+                        content-height: ceil(root.emojis.length / 9) * 38px;
+                        for e[i] in root.emojis: Rectangle {
+                            x: mod(i, 9) * 38px;
+                            y: floor(i / 9) * 38px;
+                            width: 36px;
+                            height: 36px;
+                            border-radius: 4px;
+                            background: cell-touch.has-hover ? Shade.hover : transparent;
+                            accessible-role: button;
+                            accessible-label: e.name;
+                            accessible-action-default => { root.pick-emoji(i) }
+                            Text { text: e.glyph; font-size: 22px; horizontal-alignment: center; vertical-alignment: center; }
+                            cell-touch := TouchArea { clicked => { root.pick-emoji(i) } }
+                        }
+                    }
+                    if root.emojis.length == 0: Text { text: "No emoji found"; color: Shade.dim-text; horizontal-alignment: center; }
+                }
+                if root.tab == 1 && !root.history-on: VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    alignment: center;
+                    spacing: 12px;
+                    vertical-stretch: 1;
+                    Text { text: "Clipboard history is off"; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: "Turn it on to keep what you copy (text and pictures) and paste it again from here. It is kept until you sign out; pinned items stay."; wrap: word-wrap; horizontal-alignment: center; color: Shade.dim-text; }
+                    HorizontalLayout { alignment: center; Button { text: "Turn on"; primary: true; clicked => { root.turn-on(true) } } }
+                }
+                if root.tab == 1 && root.history-on: VerticalLayout {
+                    width: parent.width;
+                    height: parent.height;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        Text { text: root.clips.length == 0 ? "Copy something and it shows here." : "Click an item to paste it."; color: Shade.dim-text; vertical-alignment: center; horizontal-stretch: 1; }
+                        Button { text: "Clear all"; enabled: root.clips.length > 0; clicked => { root.clear-clips() } }
+                        Button { text: "Turn off"; clicked => { root.turn-on(false) } }
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for c[i] in root.clips: Rectangle {
+                            height: c.is-picture ? 96px : 68px;
+                            Rectangle {
+                                y: 2px;
+                                height: parent.height - 4px;
+                                border-radius: 6px;
+                                background: clip-touch.has-hover ? Shade.hover : Shade.card;
+                                clip-touch := TouchArea { clicked => { root.pick-clip(i) } }
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 6px;
+                                    if c.is-picture: Image { source: c.picture; image-fit: contain; horizontal-stretch: 1; }
+                                    if !c.is-picture: Text { text: c.text; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                    VerticalLayout {
+                                        width: 28px;
+                                        spacing: 2px;
+                                        Rectangle {
+                                            height: 26px;
+                                            border-radius: 4px;
+                                            background: pin-touch.has-hover ? Shade.hover : transparent;
+                                            accessible-role: button;
+                                            accessible-label: c.pinned ? "Unpin" : "Pin";
+                                            Text { text: c.pinned ? "📌" : "📍"; horizontal-alignment: center; vertical-alignment: center; opacity: c.pinned ? 1 : 0.45; }
+                                            pin-touch := TouchArea { clicked => { root.pin-clip(i) } }
+                                        }
+                                        Rectangle {
+                                            height: 26px;
+                                            border-radius: 4px;
+                                            background: del-touch.has-hover ? Shade.hover : transparent;
+                                            accessible-role: button;
+                                            accessible-label: "Delete";
+                                            Text { text: "✕"; horizontal-alignment: center; vertical-alignment: center; color: Shade.dim-text; }
+                                            del-touch := TouchArea { clicked => { root.delete-clip(i) } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                }
+            }
+        }
+    }
+}

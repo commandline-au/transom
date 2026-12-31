@@ -1,0 +1,11 @@
+[package]
+name = "transom-wsd"
+description = "Transom's WS-Discovery responder: how Windows' Network view finds a computer sharing files"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-ini.workspace = true

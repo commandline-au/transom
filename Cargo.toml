@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["src/transom-ini", "src/tbuild", "src/tvm", "src/transom-boot", "src/transom-config", "src/transom-init", "src/transom-cli", "src/transom-authd", "src/transom-login", "src/transom-compositor", "src/transom-testclients", "src/transom-ui", "src/transom-desktop", "src/transom-protocols", "src/transom-volumes", "src/transom-powerd", "src/transom-bottle", "src/transom-trust", "src/transom-guard", "src/transom-wsd", "src/transom-rdp", "src/transom-rdpshot", "src/transom-a11y"]
+# Built by "tools/tb tools" in the plain build container. The compositor and
+# the desktop programs need Transom's graphics libraries, so their recipes
+# build them instead (tools/tb dev transom-desktop cargo ... between builds).
+# src/third-party: other projects' crates with Transom's fixes (patched in
+# below), not workspace members.
+exclude = ["src/third-party"]
+default-members = ["src/transom-ini", "src/tbuild", "src/tvm", "src/transom-boot", "src/transom-config", "src/transom-init", "src/transom-cli", "src/transom-authd", "src/transom-login", "src/transom-testclients", "src/transom-volumes", "src/transom-powerd", "src/transom-bottle", "src/transom-trust", "src/transom-guard", "src/transom-wsd", "src/transom-rdp", "src/transom-rdpshot"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/commandline-au/transom"
+
+[workspace.dependencies]
+transom-ini = { path = "src/transom-ini" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+# The initramfs program is small and must never unwind.
+[profile.release.package.transom-boot]
+opt-level = "s"
+
+# Smithay 0.7.0 with leak fixes taken from its master branch (no release has
+# them yet): src/third-party/smithay/TRANSOM-PATCHES.md. Drop when a smithay
+# release has them all.
+[patch.crates-io]
+smithay = { path = "src/third-party/smithay" }
+accesskit_unix = { path = "src/third-party/accesskit_unix" }

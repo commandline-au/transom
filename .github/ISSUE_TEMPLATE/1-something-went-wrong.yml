@@ -1,0 +1,38 @@
+name: Something went wrong
+description: Transom did something it shouldn't, or didn't do something it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. You don't need to know the cause: say what you did, what you expected and what you got.
+        For a **security problem**, please don't use this form: [report it privately](https://github.com/commandline-au/transom/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, step by step, and what Transom did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: input
+    id: version
+    attributes:
+      label: Transom version
+      description: Settings, Updates shows it, for example "Transom 1.0 (build 1798701701)".
+  - type: input
+    id: pc
+    attributes:
+      label: Your computer
+      description: The make and model, if you know them. The graphics card helps for games.
+  - type: textarea
+    id: report
+    attributes:
+      label: Problem report
+      description: |
+        Optional. In Transom, open Settings, System and choose Make a problem report (or run `transom report` in Terminal).
+        It's a plain text file: read it first, then paste in as much as you're happy to make public.
+      render: text

@@ -1,0 +1,399 @@
+#!/usr/bin/bash
+# transom hardware-report [--measure] [--as-me] [FILE]
+#
+# What this computer is made of and how Transom gets on with it: the parts
+# and the drivers they use, missing drivers and firmware, screens, sound,
+# network, battery, temperatures, and the kernel's complaints. Written to
+# FILE (default: hardware-report-HOST-DATE.txt in your home folder) and the
+# screen. 'transom hardware-report' asks for an administrator, for disk
+# health, the kernel's messages and power readings; --as-me doesn't ask.
+# --measure adds a minute of idle measurement: processor use, wake-ups,
+# memory, power draw (roadmap step 15, docs/hardware-testing.md).
+# --problem ('transom report', R15) makes a problem report: the same, plus
+# the services' state and the recent logs, to read before attaching it to a
+# forum post or a bug report. Transom sends nothing itself.
+set -u
+measure=no
+problem=no
+out=
+stdout=no
+for a in "$@"; do
+    case "$a" in
+        --measure) measure=yes ;;
+        --problem) problem=yes ;;
+        # Only to the screen (authd runs it so, as root, and hands it over).
+        --stdout) stdout=yes ;;
+        -h|--help) sed -n '2,14s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        -*) echo "hardware-report: unknown option $a" >&2; exit 2 ;;
+        *) out=$a ;;
+    esac
+done
+host=$(cat /proc/sys/kernel/hostname)
+kind=hardware-report
+[ "$problem" = yes ] && kind=problem-report
+[ -n "$out" ] || out="${HOME:-/tmp}/$kind-$host-$(date +%Y%m%d-%H%M).txt"
+root=no
+[ "$(id -u)" = 0 ] && root=yes
+
+sec() { printf '\n== %s ==\n' "$1"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+# Prints a file's contents, or nothing if it can't be read.
+val() { cat "$1" 2>/dev/null | tr -d '\n'; }
+rootonly() { echo "(only as an administrator: approve the request 'transom hardware-report' makes, or run it in 'transom admin shell')"; }
+
+report() {
+    if [ "$problem" = yes ]; then
+        echo "Transom problem report, $(date '+%Y-%m-%d %H:%M %Z'), on $host"
+        echo "Read it before you send it: it names this computer, its parts, accounts and"
+        echo "networks, and what happened recently. Delete what you'd rather not share."
+        echo "Transom sends nothing itself."
+    else
+        echo "Transom hardware report, $(date '+%Y-%m-%d %H:%M %Z'), on $host"
+    fi
+    [ -e /usr/lib/transom/hwtest/root_authorized_keys ] && echo "This is the hardware test image (SSH on, the developer's key signs in as root)."
+    [ "$root" = yes ] || echo "Made as $(id -un), not an administrator: disk health, kernel messages, missing firmware and power readings are left out."
+
+    sec "Transom"
+    grep -E '^(PRETTY_NAME|VERSION_ID|IMAGE_VERSION|BUILD_ID)=' /usr/lib/os-release 2>/dev/null
+    echo "kernel $(uname -r)"
+    echo "command line: $(val /proc/cmdline)"
+    echo "up $(awk '{printf "%d min %d s", $1/60, $1%60}' /proc/uptime)"
+    # The clock: a date before Transom's own files were made is wrong for
+    # sure (the Dell M4700's said 2018: its firmware's date, as a hardware
+    # clock goes back to when its battery is flat).
+    made=$(stat -c %Y /usr/bin/transom 2>/dev/null)
+    if [ -n "$made" ] && [ "$(date +%s)" -lt "$made" ]; then
+        echo "clock: WARNING: $(date +%Y-%m-%d) is earlier than Transom's own files ($(date -d "@$made" +%Y-%m-%d)), so the clock is wrong. Network time sets it once the computer is online; if it is wrong again at every start, the hardware clock's battery is probably flat."
+    fi
+    if [ "$root" = yes ] && have chronyc; then
+        chronyc tracking 2>/dev/null | awk -F' *: ' '/^Leap status/ { print "network time: " ($2 == "Not synchronised" ? "not set yet" : "in step") }'
+        chronyc activity 2>/dev/null | awk '/sources with unknown address/ && $1 > 0 { print "network time: " $1 " time server names not looked up yet" }'
+    fi
+    timeout 10 transom update 2>&1 | head -4
+
+    sec "Computer"
+    for f in sys_vendor product_name product_version board_vendor board_name bios_vendor bios_version bios_date chassis_type; do
+        printf '%-16s %s\n' "$f" "$(val /sys/class/dmi/id/$f)"
+    done
+    if [ -d /sys/firmware/efi ]; then
+        echo "started by: UEFI ($(val /sys/firmware/efi/fw_platform_size)-bit)"
+    else
+        echo "started by: BIOS"
+    fi
+    timeout 10 transom secureboot 2>&1 | head -1
+
+    sec "Processor"
+    have lscpu && lscpu | grep -E '^(Model name|Architecture|CPU\(s\)|Thread|Core|Socket|CPU max MHz|CPU min MHz|L3 cache|Virtualization)'
+    flags=$(grep -m1 '^flags' /proc/cpuinfo)
+    for f in sse4_2 avx avx2 avx512f aes; do
+        case " ${flags#*:} " in *" $f "*) printf '%s yes  ' "$f" ;; *) printf '%s no  ' "$f" ;; esac
+    done
+    echo
+    echo "x86-64 level: $(for l in 4 3 2; do /usr/lib/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q "x86-64-v$l (supported, searched)" && { echo v$l; break; }; done | head -1)"
+    echo "microcode: $(grep -m1 '^microcode' /proc/cpuinfo | cut -d: -f2 | tr -d ' ')"
+    echo "frequency driver: $(val /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver), governor $(val /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor), EPP $(val /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)"
+    echo "security mitigations:"
+    grep -H . /sys/devices/system/cpu/vulnerabilities/* 2>/dev/null | sed 's|.*/||; s/^/  /'
+
+    sec "Memory"
+    free -m
+    have swapon && swapon --show
+
+    sec "PCI devices (and their drivers)"
+    if have lspci; then lspci -nnk; else echo "(lspci missing)"; fi
+
+    # Some parts never have a driver, on Linux or Windows: host bridges
+    # (the memory-error driver takes only machines with ECC memory), LPC and
+    # ISA bridges, power management controllers (memory-controller class),
+    # and Intel's system peripherals nothing uses. They are marked normal;
+    # the maintainer's laptops listed them as missing (2026-11-28).
+    sec "PCI devices with no driver"
+    missing=0
+    normal=0
+    for d in /sys/bus/pci/devices/*; do
+        [ -e "$d/driver" ] && continue
+        slot=${d##*/}
+        class=$(val "$d/class")
+        why=
+        case "$class" in
+            0x0600*) why="normal: a host bridge needs no driver (the memory-error driver only takes machines with ECC memory)" ;;
+            0x0601*) why="normal: an LPC/ISA bridge needs no driver" ;;
+            0x0580*) why="normal: a power management or memory controller needs no driver" ;;
+            0x0880*) why="normal: a system peripheral nothing on Transom uses" ;;
+        esac
+        if have lspci; then lspci -nns "$slot"; else echo "$slot $(val $d/vendor):$(val $d/device) class $class"; fi
+        if [ -n "$why" ]; then
+            echo "    ($why)"
+            normal=$((normal + 1))
+            continue
+        fi
+        missing=$((missing + 1))
+        echo "    MISSING: a driver for this device isn't loaded"
+        m=$(val "$d/modalias")
+        [ -n "$m" ] && echo "    modalias $m; kernel modules that claim it: $(modprobe -R "$m" 2>/dev/null | tr '\n' ' ')"
+    done
+    if [ $missing = 0 ] && [ $normal = 0 ]; then
+        echo "(none: every PCI device has a driver)"
+    elif [ $missing = 0 ]; then
+        echo "(every PCI device that needs a driver has one)"
+    fi
+
+    sec "USB devices"
+    if have lsusb; then lsusb; echo; lsusb -t; else ls /sys/bus/usb/devices; fi
+
+    sec "Firmware"
+    timeout 10 transom firmware 2>&1
+    if [ "$root" = yes ]; then
+        echo
+        echo "Kernel messages about firmware:"
+        dmesg | grep -iE 'firmware|microcode' | grep -viE 'efi: |dmi:' | tail -40
+    fi
+
+    sec "Graphics"
+    timeout 10 transom gpus 2>&1
+    echo
+    # NVIDIA's driver, when it is loaded (docs/hardware.md): its own view.
+    if [ -e /sys/module/nvidia ] && [ -x /usr/lib/nonfree/nvidia/bin/nvidia-smi ]; then
+        timeout 10 nvidia-smi 2>&1
+        echo
+    fi
+    for c in /sys/class/drm/card*-*; do
+        [ -e "$c/status" ] || continue
+        printf '%s: %s, %s' "${c##*/}" "$(val $c/status)" "$(val $c/enabled)"
+        [ "$(val $c/status)" = connected ] && printf ', modes: %s' "$(head -3 $c/modes 2>/dev/null | tr '\n' ' ')"
+        echo
+    done
+    ls -l /dev/dri 2>/dev/null | tail -n +2
+    if [ "$root" = yes ]; then
+        echo "Kernel messages from the graphics drivers:"
+        dmesg | grep -E '\[drm\]|radeon|amdgpu|i915|nouveau|nvidia' | grep -iE 'error|fail|warn|firmware|initialized|enabled|disabled' | tail -25
+    fi
+
+    sec "Sound"
+    cat /proc/asound/cards 2>/dev/null || echo "(no sound cards)"
+    for c in /proc/asound/card*/codec#*; do
+        [ -e "$c" ] && { echo "${c#/proc/asound/}:"; head -3 "$c" | sed 's/^/  /'; }
+    done
+
+    sec "Network"
+    timeout 10 transom network 2>&1
+    echo
+    have ip && { ip -br link; ip -br addr; }
+    echo
+    for r in /sys/class/rfkill/rfkill*; do
+        [ -e "$r" ] && echo "radio switch $(val $r/name) ($(val $r/type)): soft-blocked $(val $r/soft), hard-blocked $(val $r/hard)"
+    done
+    if [ "$root" = yes ] && have iwctl; then
+        echo; timeout 10 iwctl device list 2>&1 | sed 's/\x1b\[[0-9;]*m//g'
+    fi
+
+    sec "Bluetooth"
+    if ls /sys/class/bluetooth/hci* >/dev/null 2>&1; then
+        for h in /sys/class/bluetooth/hci*; do echo "${h##*/}: $(readlink -f $h/device 2>/dev/null | sed 's|.*/||')"; done
+        have bluetoothctl && timeout 5 bluetoothctl show 2>&1 | grep -E 'Controller|Name|Powered|Discoverable'
+    else
+        echo "(no Bluetooth adapter)"
+    fi
+
+    sec "Keyboards, pointers and other input"
+    grep -E '^N: Name' /proc/bus/input/devices | sed 's/^N: Name=/  /'
+
+    sec "Webcams"
+    found=0
+    for v in /sys/class/video4linux/*; do [ -e "$v/name" ] && { echo "${v##*/}: $(val $v/name)"; found=1; }; done
+    [ $found = 0 ] && echo "(none)"
+
+    sec "Power"
+    timeout 10 transom power 2>&1
+    echo
+    for p in /sys/class/power_supply/*; do
+        [ -e "$p/type" ] || continue
+        echo "${p##*/} ($(val $p/type)):"
+        grep -E 'STATUS|CAPACITY=|ENERGY_FULL|ENERGY_NOW|CHARGE_FULL|CHARGE_NOW|POWER_NOW|CURRENT_NOW|VOLTAGE_NOW|CYCLE_COUNT|ONLINE|MODEL_NAME|TECHNOLOGY' "$p/uevent" 2>/dev/null | sed 's/^POWER_SUPPLY_/  /'
+    done
+    for b in /sys/class/backlight/*; do
+        [ -e "$b" ] && echo "backlight ${b##*/} ($(val $b/type)): $(val $b/brightness) of $(val $b/max_brightness)"
+    done
+    echo "sleep states: $(val /sys/power/state); suspend kind: $(val /sys/power/mem_sleep); hibernation: $(val /sys/power/disk)"
+
+    sec "Temperatures and fans"
+    for z in /sys/class/thermal/thermal_zone*; do
+        [ -e "$z/temp" ] && echo "$(val $z/type): $(( $(val $z/temp) / 1000 )) °C"
+    done
+    for h in /sys/class/hwmon/hwmon*; do
+        n=$(val $h/name)
+        for t in "$h"/temp*_input "$h"/fan*_input; do
+            [ -e "$t" ] || continue
+            case "$t" in
+                *temp*) echo "$n $(val ${t%_input}_label) $(basename $t _input): $(( $(val $t) / 1000 )) °C" ;;
+                *fan*) echo "$n $(basename $t _input): $(val $t) rpm" ;;
+            esac
+        done
+    done
+
+    sec "Disks"
+    have lsblk && lsblk -o NAME,SIZE,TYPE,TRAN,ROTA,RM,MODEL,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS
+    echo
+    df -h / /data /config 2>/dev/null
+
+    # Each disk's own health record (S.M.A.R.T.). A disk that counts
+    # reallocated, pending or uncorrectable sectors is failing, whatever
+    # its overall verdict says (the HP dv6's disk, 2026-11-20).
+    sec "Disk health (S.M.A.R.T.)"
+    if [ "$root" != yes ]; then
+        rootonly
+    elif ! have smartctl; then
+        echo "smartctl isn't on this system"
+    else
+        disks=$(lsblk -dn -o NAME,TYPE 2>/dev/null | awk '$2 == "disk" && $1 !~ /^(zram|loop)/ {print $1}')
+        [ -n "$disks" ] || echo "no disks"
+        for d in $disks; do
+            out=$(smartctl -i -H -A "/dev/$d" 2>&1)
+            if ! printf '%s\n' "$out" | grep -qE 'SMART overall-health|SMART Health Status|SMART/Health Information'; then
+                echo "$d: no health record (USB bridges and virtual disks often don't pass it on)"
+                continue
+            fi
+            echo "$d:"
+            printf '%s\n' "$out" | grep -E '^(Device Model|Model Number|Serial Number|User Capacity|Total NVM Capacity|Rotation Rate):' | sed 's/^/  /'
+            printf '%s\n' "$out" | grep -E 'SMART overall-health|SMART Health Status' | sed 's/^/  /'
+            printf '%s\n' "$out" | grep -E '^ *[0-9]+ (Reallocated_Sector_Ct|Reported_Uncorrect|Current_Pending_Sector|Offline_Uncorrectable|Power_On_Hours|Temperature_Celsius|UDMA_CRC_Error_Count|Reallocated_Event_Count|Wear_Leveling_Count|Media_Wearout_Indicator) ' | awk '{printf "  %-24s %s\n", $2, $10}'
+            printf '%s\n' "$out" | grep -E '^(Percentage Used|Media and Data Integrity Errors|Power On Hours|Temperature|Available Spare):' | sed 's/^/  /'
+            bad=$(printf '%s\n' "$out" | awk '$2 ~ /^(Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable)$/ && $10+0 > 0 {print $2 "=" $10}' | tr '\n' ' ')
+            nvme=$(printf '%s\n' "$out" | awk -F: '/^Media and Data Integrity Errors/ {gsub(/ /, "", $2); if ($2+0 > 0) print "media errors=" $2}')
+            if [ -n "$bad$nvme" ]; then
+                echo "  WARNING: this disk reports damaged sectors ($bad$nvme): copy what matters off it and replace it"
+            fi
+        done
+    fi
+
+    sec "Kernel modules loaded"
+    have lsmod && lsmod | tail -n +2 | awk '{print $1}' | sort | tr '\n' ' ' | fold -s -w 100
+    echo
+
+    sec "Kernel messages: errors and warnings"
+    if [ "$root" = yes ]; then dmesg --level=emerg,alert,crit,err,warn | tail -80; else rootonly; fi
+
+    sec "Transom's log: warnings and failures"
+    timeout 10 transom log transom-init 2000 2>/dev/null | grep -iE 'warn|fail|error|refus|cannot|could not|stopped unexpectedly|exited' | tail -40
+
+    if [ "$measure" = yes ]; then measure; fi
+    if [ "$problem" = yes ]; then problem_parts; fi
+}
+
+# Each process and the processor time it has used so far: "PID TICKS".
+ticks() {
+    for f in /proc/[0-9]*/stat; do
+        awk '{ pid = $1; sub(/^.*\) /, ""); print pid, $12 + $13 }' "$f" 2>/dev/null
+    done
+}
+
+# Ticks a process started at, after the computer started, in seconds.
+started_at() {
+    local pid
+    pid=$(pgrep -o -x "$1" 2>/dev/null) || return
+    awk -v hz="$(getconf CLK_TCK)" '{ sub(/^.*\) /, ""); printf "%.1f s", $20 / hz }' "/proc/$pid/stat"
+}
+
+measure() {
+    sec "Start-up"
+    if [ -d /sys/firmware/acpi/fpdt/boot ]; then
+        f=/sys/firmware/acpi/fpdt/boot
+        echo "firmware, until it started the boot loader: $(awk '{printf "%.1f s", $1/1e9}' $f/bootloader_launch_ns 2>/dev/null)"
+        echo "firmware hands over (ExitBootServices): $(awk '{printf "%.1f s", $1/1e9}' $f/exitbootservice_end_ns 2>/dev/null)"
+    else
+        echo "firmware time: not reported (BIOS, or no FPDT table)"
+    fi
+    echo "after the kernel started:"
+    for p in transom-login transom-compositor transom-desktop; do
+        t=$(started_at "$p")
+        [ -n "$t" ] && echo "  $p started at $t"
+    done
+    if [ "$root" = yes ]; then
+        dmesg | grep -m1 -E 'Run /sbin/init|switching to the system|transom-boot: starting' | sed 's/^/  /'
+    fi
+
+    sec "Idle measurement"
+    up=$(cut -d. -f1 /proc/uptime)
+    if [ "$up" -lt 120 ]; then
+        echo "(waiting until two minutes after start, so start-up work is over: $(( 120 - up )) s)"
+        sleep $(( 120 - up ))
+    fi
+    echo "Leave the computer alone for a minute ..." >&2
+    read -r _ u1 n1 s1 i1 w1 q1 sq1 _ < /proc/stat
+    int1=$(awk 'NR>1 { for (i=2; i<=NF && $i ~ /^[0-9]+$/; i++) s += $i } END { print s }' /proc/interrupts)
+    ctx1=$(awk '/^ctxt/ {print $2}' /proc/stat)
+    rapl=/sys/class/powercap/intel-rapl:0/energy_uj
+    e1=$(cat $rapl 2>/dev/null)
+    ticks > /tmp/hardware-report-ticks.$$
+    bat=
+    for b in /sys/class/power_supply/BAT*; do [ -e "$b" ] && bat=$b; done
+    [ -n "$bat" ] && b1=$(val $bat/energy_now)
+    sleep 60
+    read -r _ u2 n2 s2 i2 w2 q2 sq2 _ < /proc/stat
+    int2=$(awk 'NR>1 { for (i=2; i<=NF && $i ~ /^[0-9]+$/; i++) s += $i } END { print s }' /proc/interrupts)
+    ctx2=$(awk '/^ctxt/ {print $2}' /proc/stat)
+    e2=$(cat $rapl 2>/dev/null)
+    busy=$(( (u2-u1) + (n2-n1) + (s2-s1) + (q2-q1) + (sq2-sq1) ))
+    all=$(( busy + (i2-i1) + (w2-w1) ))
+    echo "processor busy: $(awk -v b=$busy -v a=$all 'BEGIN { printf "%.2f%%", a ? 100*b/a : 0 }') of all cores, over 60 s"
+    echo "interrupts: $(( (int2-int1) / 60 )) a second; context switches: $(( (ctx2-ctx1) / 60 )) a second"
+    if [ -n "$e1" ] && [ -n "$e2" ]; then
+        echo "processor package power (RAPL): $(awk -v a=$e1 -v b=$e2 'BEGIN { printf "%.2f W", (b-a)/60e6 }')"
+    elif [ "$root" = no ]; then
+        echo "processor package power: $(rootonly)"
+    fi
+    if [ -n "$bat" ]; then
+        st=$(val $bat/status)
+        pn=$(val $bat/power_now)
+        if [ "$st" = Discharging ] && [ -n "$pn" ]; then
+            echo "whole computer, from the battery: $(awk -v p=$pn 'BEGIN { printf "%.1f W", p/1e6 }') now"
+            b2=$(val $bat/energy_now)
+            [ -n "${b1:-}" ] && [ -n "$b2" ] && echo "  battery energy used in the minute: $(awk -v a=$b1 -v b=$b2 'BEGIN { printf "%.2f Wh (%.1f W)", (a-b)/1e6, (a-b)*60/1e6 }')"
+        else
+            echo "battery: $st (unplug the charger and measure again for the power draw)"
+        fi
+    fi
+    echo
+    echo "busiest processes over the minute (processor time):"
+    hz=$(getconf CLK_TCK)
+    ticks | awk 'NR == FNR { before[$1] = $2; next } ($1 in before) && $2 > before[$1] { print $2 - before[$1], $1 }' /tmp/hardware-report-ticks.$$ - |
+        sort -rn | head -12 | while read -r d pid; do
+            printf '  %6.2f s  %s %s\n' "$(awk -v d=$d -v hz=$hz 'BEGIN { print d/hz }')" "$pid" "$(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null | cut -c1-70)"
+        done
+    rm -f /tmp/hardware-report-ticks.$$
+    echo
+    awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END { printf "memory in use: %d MB of %d MB\n", (t-a)/1024, t/1024 }' /proc/meminfo
+    echo "processes: $(ls -d /proc/[0-9]* | wc -l)"
+}
+
+# What a problem report adds: the services, and the end of each log written
+# in the last three days (the system's need an administrator), and the
+# person's own desktop session log.
+problem_parts() {
+    sec "Services"
+    timeout 10 transom service list 2>&1
+    sec "Recent logs"
+    [ "$root" = yes ] || echo "(the system's logs only as an administrator; the session's log is below)"
+    for f in $(ls -t /data/logs/*.log /var/log/transom/*.log 2>/dev/null); do
+        [ -r "$f" ] || continue
+        [ -n "$(find "$f" -mtime -3 2>/dev/null)" ] || continue
+        printf '\n-- %s (last 60 lines) --\n' "$f"
+        tail -n 60 "$f"
+    done
+    if [ "$root" = no ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -r "$XDG_RUNTIME_DIR/desktop.log" ]; then
+        sec "Desktop session log (last 200 lines)"
+        tail -n 200 "$XDG_RUNTIME_DIR/desktop.log"
+    fi
+}
+
+if [ "$stdout" = yes ]; then
+    report 2>&1
+    exit 0
+fi
+if ! touch "$out" 2>/dev/null; then
+    echo "hardware-report: can't write $out" >&2
+    exit 1
+fi
+report 2>&1 | tee "$out"
+echo
+echo "Saved to $out"

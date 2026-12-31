@@ -1,0 +1,12 @@
+[package]
+name = "transom-powerd"
+description = "Transom's power service: battery, lid, power button, sleep, screen brightness and power modes"
+version.workspace = true
+repository.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+libc = "0.2"
+transom-config = { path = "../transom-config" }
+transom-ini.workspace = true
